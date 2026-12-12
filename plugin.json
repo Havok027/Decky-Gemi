@@ -1,0 +1,11 @@
+{
+  "name": "Decky-Gemi",
+  "author": "Havok027",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["tools"],
+    "description": "Pesquisa com Gemini no SteamOS",
+    "image": "https://opengraph.githubassets.com/1/SteamDeckHomebrew/PluginLoader"
+  }
+}

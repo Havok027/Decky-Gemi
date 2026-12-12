@@ -1,0 +1,135 @@
+import asyncio
+import json
+import os
+import ssl
+import urllib.error
+import urllib.request
+from typing import Any, Dict, List
+
+import decky  # type: ignore
+
+DEFAULT_MODEL = "gemini-3.8-flash"
+URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+SYSTEM = ("You are a concise research assistant on a Steam Deck. Answer in the user's "
+          "language, in short plain text without Markdown. Say when you are unsure.")
+CA_FILE = "/etc/ssl/certs/ca-certificates.crt"
+
+
+def parse_ini(text: str) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for line in text.splitlines():
+        name, sep, value = line.strip().partition("=")
+        name = name.strip().upper()
+        if sep and name in ("GEMINI_API_KEY", "GEMINI_MODEL"):
+            out[name] = value.strip().strip("\"'")
+    return out
+
+
+def parse_reply(data: Dict[str, Any]) -> Dict[str, Any]:
+    cand = (data.get("candidates") or [{}])[0]
+    parts = (cand.get("content") or {}).get("parts") or []
+    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+    sources: List[Dict[str, str]] = []
+    for chunk in (cand.get("groundingMetadata") or {}).get("groundingChunks") or []:
+        web = chunk.get("web") or {}
+        url = web.get("uri", "")
+        if url.startswith("https://") and all(s["url"] != url for s in sources):
+            sources.append({"title": web.get("title") or url, "url": url})
+    return {"text": text, "sources": sources[:5]}
+
+
+def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str, Any]:
+    body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
+    if search:
+        body["tools"] = [{"google_search": {}}]
+    req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    ctx = ssl.create_default_context(cafile=CA_FILE if os.path.isfile(CA_FILE) else None)
+    with urllib.request.urlopen(req, timeout=60, context=ctx) as res:
+        return parse_reply(json.load(res))
+
+
+class Plugin:
+    def _path(self, base: str, name: str) -> str:
+        os.makedirs(base, exist_ok=True)
+        return os.path.join(base, name)
+
+    def _load(self, path: str, default: Any) -> Any:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return default
+
+    def _save(self, path: str, data: Any) -> None:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+
+    def _cfg(self) -> str:
+        return self._path(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
+
+    def _hist(self) -> str:
+        return self._path(decky.DECKY_PLUGIN_RUNTIME_DIR, "history.json")
+
+    async def get_state(self) -> Dict[str, Any]:
+        cfg = self._load(self._cfg(), {})
+        return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", True),
+                "history": self._load(self._hist(), [])}
+
+    async def set_search(self, on: bool) -> None:
+        cfg = self._load(self._cfg(), {})
+        cfg["search"] = bool(on)
+        self._save(self._cfg(), cfg)
+
+    async def import_key(self, path: str) -> bool:
+        try:
+            if not path.lower().endswith(".ini") or os.path.getsize(path) > 65536:
+                return False
+            with open(path, encoding="utf-8-sig") as fh:
+                found = parse_ini(fh.read())
+        except (OSError, UnicodeError):
+            return False
+        key = found.get("GEMINI_API_KEY", "")
+        if len(key) < 20 or not key.isascii() or any(c.isspace() for c in key):
+            return False
+        cfg = self._load(self._cfg(), {})
+        cfg["key"] = key
+        cfg["model"] = found.get("GEMINI_MODEL") or DEFAULT_MODEL
+        self._save(self._cfg(), cfg)
+        return True
+
+    async def clear_history(self) -> None:
+        self._save(self._hist(), [])
+
+    async def ask(self, question: str) -> Dict[str, Any]:
+        cfg = self._load(self._cfg(), {})
+        if not cfg.get("key"):
+            return {"error": "NO_KEY"}
+        history = self._load(self._hist(), [])
+        contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
+                    for m in history[-10:]]
+        contents.append({"role": "user", "parts": [{"text": question}]})
+        try:
+            reply = await asyncio.to_thread(call_gemini, cfg["key"], cfg.get("model", DEFAULT_MODEL),
+                                            contents, cfg.get("search", True))
+        except urllib.error.HTTPError as err:
+            decky.logger.warning(f"Gemini HTTP {err.code}")
+            codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
+            return {"error": codes.get(err.code, "ERR")}
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            decky.logger.warning(f"Gemini rede: {err}")
+            return {"error": "NET"}
+        except ValueError:
+            return {"error": "ERR"}
+        if not reply["text"]:
+            return {"error": "EMPTY"}
+        history += [{"role": "user", "text": question}, {"role": "model", **reply}]
+        self._save(self._hist(), history[-40:])
+        return reply
+
+    async def _main(self):
+        decky.logger.info("Decky-Gemi iniciado")
+
+    async def _unload(self):
+        decky.logger.info("Decky-Gemi encerrado")
