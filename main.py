@@ -136,14 +136,17 @@ class Plugin:
     async def clear_history(self) -> None:
         self._save(self._hist(), [])
 
-    async def ask(self, question: str) -> Dict[str, Any]:
+    async def ask(self, question: str, game: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
         history = self._load(self._hist(), [])
         contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
                     for m in history[-10:]]
-        contents.append({"role": "user", "parts": [{"text": question}]})
+        parts = [{"text": question}]
+        if game:
+            parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
+        contents.append({"role": "user", "parts": parts})
         try:
             reply = await asyncio.to_thread(call_gemini, cfg["key"], cfg.get("model", DEFAULT_MODEL),
                                             contents, cfg.get("search", False))
