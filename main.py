@@ -76,7 +76,11 @@ class Plugin:
         return await self._recorder.start()
 
     async def stop_audio(self) -> float:
+        """Segundos gravados; 0 se curto demais, -1 se só houve silêncio."""
         seconds = await self._recorder.stop()
+        if seconds >= 0.5 and self._recorder.silent:
+            await self._recorder.cancel()
+            return -1
         if seconds < 0.5:
             await self._recorder.cancel()
             return 0

@@ -1,6 +1,6 @@
 {
   "name": "decky-gemi",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Pesquisa com Gemini no SteamOS",
   "repository": { "type": "git", "url": "https://github.com/Havok027/Decky-Gemi" },
   "type": "module",
