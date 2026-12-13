@@ -148,13 +148,20 @@ class Plugin:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
         contents.append({"role": "user", "parts": parts})
         try:
-            reply = await asyncio.to_thread(call_gemini, cfg["key"], cfg.get("model", DEFAULT_MODEL),
-                                            contents, cfg.get("search", False))
+            args = (cfg["key"], cfg.get("model", DEFAULT_MODEL), contents)
+            search = cfg.get("search", False)
+            try:
+                reply = await asyncio.to_thread(call_gemini, *args, search)
+            except urllib.error.HTTPError as err:
+                if not (search and err.code in (403, 429)):
+                    raise
+                # Busca fora do plano: responde sem ela, avisa e desliga.
+                reply = await asyncio.to_thread(call_gemini, *args, False)
+                reply["notice"] = "SEARCH"
+                await self.set_search(False)
         except urllib.error.HTTPError as err:
             decky.logger.warning(f"Gemini HTTP {err.code}")
             codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
-            if cfg.get("search", False) and err.code in (403, 429):
-                return {"error": "SEARCH"}
             return {"error": codes.get(err.code, "ERR")}
         except (urllib.error.URLError, TimeoutError, OSError) as err:
             decky.logger.warning(f"Gemini rede: {err}")

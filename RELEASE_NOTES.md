@@ -1,4 +1,5 @@
-# Decky-Gemi 0.1.4
+# Decky-Gemi 0.1.5
 
-- O jogo aberto acompanha a pergunta, com botão para desligar.
-- Botão Pesquisar no Google, que abre a pergunta no navegador.
+- Chat direto no menu rápido, com a mesma conversa da tela cheia.
+- Configurações, Limpar e Enviar na base do menu; Áudio e Print ainda sem função.
+- Se a busca Google não estiver disponível, a pergunta é respondida sem ela e a busca é desligada.
