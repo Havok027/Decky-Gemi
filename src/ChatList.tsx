@@ -4,6 +4,7 @@ import { FaRobot } from "react-icons/fa";
 import { t } from "./i18n";
 import type { Msg } from "./types";
 import { GButton } from "./ui";
+import { listen } from "./useChat";
 
 /** Balões do chat no menu rápido. O auto-scroll pausa se o usuário rolar para cima. */
 export default function ChatList({ messages, pending }: { messages: Msg[]; pending: string }) {
@@ -21,6 +22,7 @@ export default function ChatList({ messages, pending }: { messages: Msg[]; pendi
       {msg.role === "model" && <FaRobot className="px-bot" />}
       <Focusable className="px-bubble px-focusable" onActivate={() => {}}>
         {msg.text}
+        {!!msg.clip && <GButton wide onClick={() => void listen(msg.clip!)}>▶ {t("listen")}</GButton>}
         {msg.sources?.map((s) => (
           <GButton key={s.url} wide onClick={() => Navigation.NavigateToExternalWeb(s.url)}>{s.title}</GButton>
         ))}

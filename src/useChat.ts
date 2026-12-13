@@ -1,7 +1,7 @@
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, clearHistory, discardShot, dropAudio, getState, startAudio, stopAudio, takeShot } from "./api";
+import { ask, clearHistory, discardShot, dropAudio, getState, playAudio, startAudio, stopAudio, takeShot } from "./api";
 import { t } from "./i18n";
 import type { Msg } from "./types";
 
@@ -95,6 +95,12 @@ export const disposeChat = () => {
   void discardShot().catch(() => {});
 };
 
+/** Toca um áudio enviado (ou o anexado, com 0). */
+export const listen = async (key: number) => {
+  const ok = await playAudio(key).catch(() => false);
+  if (!ok) notify("PLAY");
+};
+
 export const sendChat = async () => {
   if (state.recording) await toggleAudio();
   const question = state.draft.trim();
@@ -106,7 +112,7 @@ export const sendChat = async () => {
     const r = await ask(question, state.useGame ? runningGame() : "", audio, shot);
     if (r.error) return void notify(r.error);
     update({
-      messages: [...state.messages, { role: "user", text: `${shot ? "📷 " : ""}${audio ? "🎤 " : ""}${question}`.trim() }, { role: "model", text: r.text ?? "", sources: r.sources }],
+      messages: [...state.messages, { role: "user", text: `${shot ? "📷 " : ""}${audio ? "🎤 " : ""}${question}`.trim(), clip: r.clip }, { role: "model", text: r.text ?? "", sources: r.sources }],
       draft: "",
       audio: 0,
       shot: false,

@@ -6,7 +6,7 @@ import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { GButton } from "./ui";
-import { loadChat, notify, runningGame, sendChat, setDraft, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
+import { listen, loadChat, notify, runningGame, sendChat, setDraft, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
@@ -48,6 +48,7 @@ export default function MainPage() {
           <Focusable key={i} className="px-panel px-focusable" style={{ flexShrink: 0 }} onActivate={() => {}}>
             <div className="px-label">{m.role === "user" ? t("you") : "Gemini"}</div>
             <div style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{m.text}</div>
+            {!!m.clip && <GButton onClick={() => void listen(m.clip!)}>▶ {t("listen")}</GButton>}
             {!!m.sources?.length && (
               <Focusable className="px-row" style={{ marginTop: 8 }} {...row}>
                 <span>{t("sources")}:</span>
