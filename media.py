@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import shutil
 import signal
 from pathlib import Path
@@ -33,7 +34,17 @@ class Screenshot:
         return Path(decky.DECKY_PLUGIN_RUNTIME_DIR) / "print.png"
 
     def discard(self) -> None:
-        self.path.unlink(missing_ok=True)
+        try:
+            self.path.unlink(missing_ok=True)
+        except OSError as err:
+            decky.logger.warning(f"Print: não apagou o arquivo: {err}")
+
+    def b64(self) -> str:
+        """PNG em base64 (síncrono; chame com asyncio.to_thread)."""
+        try:
+            return base64.b64encode(self.path.read_bytes()).decode() if self.path.is_file() else ""
+        except OSError:
+            return ""
 
     async def take(self) -> bool:
         self.discard()

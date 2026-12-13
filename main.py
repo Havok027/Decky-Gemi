@@ -82,6 +82,10 @@ class Plugin:
     async def take_shot(self) -> bool:
         return await self._shot.take() if self._shot else False
 
+    async def shot_preview(self) -> str:
+        """PNG do print atual em base64; o frontend reduz para miniatura."""
+        return await asyncio.to_thread(self._shot.b64) if self._shot else ""
+
     async def discard_shot(self) -> None:
         if self._shot:
             self._shot.discard()
@@ -194,7 +198,8 @@ class Plugin:
             self._recorder.clips.clear()
         self._save(self._hist(), [])
 
-    async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False) -> Dict[str, Any]:
+    async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
+                  thumb: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
@@ -209,8 +214,11 @@ class Plugin:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
         image = self._shot.path if shot and self._shot and self._shot.path.is_file() else None
         if image:
-            parts.append({"inlineData": {"mimeType": "image/png",
-                                         "data": base64.b64encode(image.read_bytes()).decode()}})
+            data = await asyncio.to_thread(self._shot.b64)
+            if data:
+                parts.append({"inlineData": {"mimeType": "image/png", "data": data}})
+            else:
+                image = None
         contents.append({"role": "user", "parts": parts})
         try:
             args = (cfg["key"], cfg.get("model", DEFAULT_MODEL), contents)
@@ -241,8 +249,10 @@ class Plugin:
             await self._recorder.cancel()
             question = f"🎤 {question}".strip()
         if image:
-            self._shot.discard()
+            self._shot.discard()  # o arquivo some assim que o envio termina
             question = f"📷 {question}".strip()
+            if thumb.startswith("data:image/jpeg;base64,") and len(thumb) <= 40_000:
+                sent["thumb"] = thumb
         history += [{"role": "user", "text": question, **sent},
                     {"role": "model", **{k: v for k, v in reply.items() if k != "clip"}}]
         self._save(self._hist(), history[-40:])
