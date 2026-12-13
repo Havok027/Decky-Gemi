@@ -10,6 +10,7 @@ import { ROUTE } from "./types";
 import { GButton, Skin } from "./ui";
 
 const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const KEY_URL = "https://aistudio.google.com/apikey";
 const toast = (key: string) => toaster.toast({ title: t("app"), body: t(key) });
 
 function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: () => void }) {
@@ -23,6 +24,8 @@ function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: (
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
+        <div style={{ whiteSpace: "pre-line", fontSize: 13, opacity: 0.85 }}>{t("help")}</div>
+        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL); }}>{t("getkey")}</GButton>
         <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value)} />
         <div className="px-modal-actions">
           <GButton disabled={!value.trim()} onClick={() => void save()}>{t("save")}</GButton>
@@ -77,6 +80,11 @@ export default function QamPanel() {
         </PanelSectionRow>
         {open && (
           <>
+            {!hasKey && (
+              <PanelSectionRow>
+                <div className="px-hint">{t("keyhint")}</div>
+              </PanelSectionRow>
+            )}
             {row(`${t("apikey")}${hasKey ? " ✓" : ""}`, () => showModal(<KeyModal onSaved={load} />))}
             {row(t("key"), () => void pickIni())}
             {row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
