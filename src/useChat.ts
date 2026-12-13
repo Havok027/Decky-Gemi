@@ -49,6 +49,30 @@ const remember = (thumb: string, photo: string) => {
   while (fulls.size > 8) fulls.delete(fulls.keys().next().value as string);
 };
 
+/** Quais telas estão à vista: menu rápido aberto ou tela cheia montada. */
+const onScreen = { qam: false, full: false };
+export const setPanelVisible = (panel: "qam" | "full", visible: boolean) => { onScreen[panel] = visible; };
+
+/** Copia o texto (clipboard; se falhar, seleção temporária). */
+export const copyText = async (text: string) => {
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch {
+    try {
+      const box = document.createElement("textarea");
+      box.value = text;
+      box.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(box);
+      box.select();
+      ok = document.execCommand("copy");
+      box.remove();
+    } catch { /* sem cópia */ }
+  }
+  notify(ok ? "copied" : "COPYFAIL");
+};
+
 let switching = false;
 
 const finishAudio = async () => {
@@ -204,6 +228,10 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
         { role: "model", text: r.text ?? "", sources: r.sources }],
     });
     if (r.notice) notify(r.notice);
+    if (!onScreen.qam && !onScreen.full) {
+      const text = (r.text ?? "").replace(/\s+/g, " ").trim();
+      toaster.toast({ title: t("app"), body: `${t("done")}: ${text.length > 90 ? `${text.slice(0, 90)}…` : text}` });
+    }
   } catch {
     if (id !== run) return;
     notify("ERR");

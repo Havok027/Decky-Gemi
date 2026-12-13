@@ -11,7 +11,7 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
 import { GButton, ShotChip } from "./ui";
-import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, stopAsk, toggleAudio, toggleShot, useChat } from "./useChat";
+import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, setPanelVisible, stopAsk, toggleAudio, toggleShot, useChat } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
 
@@ -24,6 +24,10 @@ export default function QamPanel() {
   const panel = useRef<HTMLDivElement>(null);
   const [frozen, setFrozen] = useState(0);
   const visible = useQuickAccessVisible();
+  useEffect(() => {
+    setPanelVisible("qam", visible);
+    return () => setPanelVisible("qam", false);
+  }, [visible]);
   const canSend = !pending && (!!draft.trim() || recording || audio > 0 || shot);
 
   // Fechar o menu ou sair da tela nunca deixa o microfone aberto.

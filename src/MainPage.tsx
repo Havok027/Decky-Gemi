@@ -8,7 +8,7 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import ChatList from "./ChatList";
 import { GButton, ShotChip } from "./ui";
-import { loadChat, notify, runningGame, sendChat, setDraft, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
+import { loadChat, notify, runningGame, sendChat, setDraft, setPanelVisible, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
@@ -26,6 +26,10 @@ export default function MainPage() {
   }, []);
 
   useEffect(() => () => void stopIfRecording(), []);
+  useEffect(() => {
+    setPanelVisible("full", true);
+    return () => setPanelVisible("full", false);
+  }, []);
 
   const google = () => {
     const query = [game, text.trim()].filter(Boolean).join(" ");
