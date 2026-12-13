@@ -79,18 +79,18 @@ export default function QamPanel() {
             </span>
           </div>
         )}
-        <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
-        <Focusable className="px-btnrow g2" {...horizontal}>
-          <GButton icon={<FaCog />} on={open} onClick={toggleSettings}>{t("settings")} {open ? "▴" : "▾"}</GButton>
-          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
-        </Focusable>
         <Focusable className="px-btnrow g3" {...horizontal}>
+          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
+          <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
           <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
             {t(recording ? "stop" : "audio")}
           </GButton>
-          <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
-          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
         </Focusable>
+        <Focusable className="px-btnrow g2" {...horizontal}>
+          <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
+          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
+        </Focusable>
+        <GButton icon={<FaCog />} on={open} onClick={toggleSettings}>{t("settings")} {open ? "▲" : "▼"}</GButton>
         {open && <div ref={panel}><Settings /></div>}
       </Focusable>
       <Signature className="px-sign" />

@@ -6,7 +6,7 @@ import { t } from "./i18n";
 import type { Msg } from "./types";
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", pendingThumb: "", game: "" };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", pendingThumb: "", game: "" };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -67,26 +67,28 @@ export const stopIfRecording = async () => {
   if (state.recording) await cancelAudio();
 };
 
-/** Reduz o print para uma miniatura JPEG pequena (preview e bolha do chat). */
-const makeThumb = async (): Promise<string> => {
+/** Reduz o print: miniatura pequena (chat) e JPEG leve (envio, bem mais rápido que o PNG). */
+const makeImages = async (): Promise<{ thumb: string; photo: string }> => {
   try {
     const png = await shotPreview();
-    if (!png) return "";
+    if (!png) return { thumb: "", photo: "" };
     const img = new Image();
     await new Promise<void>((done, fail) => {
       img.onload = () => done();
       img.onerror = () => fail();
       img.src = `data:image/png;base64,${png}`;
     });
-    const w = 192;
-    const h = Math.max(1, Math.round((img.height / img.width) * w));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    canvas.getContext("2d")?.drawImage(img, 0, 0, w, h);
-    return canvas.toDataURL("image/jpeg", 0.6);
+    const scale = (w: number, quality: number): string => {
+      const width = Math.min(w, img.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = Math.max(1, Math.round((img.height / img.width) * width));
+      canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", quality);
+    };
+    return { thumb: scale(192, 0.6), photo: scale(1024, 0.7).split(",")[1] ?? "" };
   } catch {
-    return ""; // sem miniatura, o anexo continua valendo (ícone de câmera)
+    return { thumb: "", photo: "" }; // sem miniatura/JPEG: o backend usa o PNG
   }
 };
 
@@ -99,7 +101,7 @@ const attachShot = async (): Promise<boolean> => {
       notify("SHOT");
       return false;
     }
-    update({ shot: true, thumb: await makeThumb() });
+    update({ shot: true, ...(await makeImages()) });
     return true;
   } catch {
     notify("SHOT");
@@ -112,7 +114,7 @@ const attachShot = async (): Promise<boolean> => {
 /** Remove o anexo e apaga o arquivo do disco. */
 export const removeShot = async () => {
   if (state.pending) return;
-  update({ shot: false, thumb: "" });
+  update({ shot: false, thumb: "", photo: "" });
   await discardShot().catch(() => {});
 };
 
@@ -144,28 +146,39 @@ export const listen = async (key: number) => {
   if (!ok) notify("PLAY");
 };
 
-/** Envia a mensagem com o que estiver anexado; true se o Gemini respondeu. */
-const submit = async (question: string, audio: boolean, shot: boolean, thumb: string): Promise<boolean> => {
-  update({ pending: question || (audio ? "🎤" : "📷"), pendingThumb: shot ? thumb : "" });
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string }
+
+/** Envia já limpando o campo (o texto não fica na tela); se falhar, devolve tudo ao usuário. */
+const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
+  const hasAudio = out.audio > 0;
+  const draft = state.draft;
+  update({
+    pending: out.question || (hasAudio ? "🎤" : "📷"), pendingThumb: out.shot ? out.thumb : "",
+    ...(keepDraft ? {} : { draft: "" }),
+    ...(hasAudio ? { audio: 0 } : {}),
+    ...(out.shot ? { shot: false, thumb: "", photo: "" } : {}),
+  });
+  const restore = () => update({
+    ...(keepDraft ? {} : { draft: draft || out.question }),
+    ...(hasAudio ? { audio: out.audio } : {}),
+    ...(out.shot ? { shot: true, thumb: out.thumb, photo: out.photo } : {}),
+  });
   try {
-    const r = await ask(question, state.useGame ? state.game : "", audio, shot, shot ? thumb : "");
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "");
     if (r.error) {
       notify(r.error);
-      return false;
+      restore();
+      return;
     }
     update({
       messages: [...state.messages,
-        { role: "user", text: `${shot ? "📷 " : ""}${audio ? "🎤 " : ""}${question}`.trim(), clip: r.clip, thumb: shot && thumb ? thumb : undefined },
+        { role: "user", text: `${out.shot ? "📷 " : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: out.shot && out.thumb ? out.thumb : undefined },
         { role: "model", text: r.text ?? "", sources: r.sources }],
-      audio: audio ? 0 : state.audio,
-      shot: shot ? false : state.shot,
-      thumb: shot ? "" : state.thumb,
     });
     if (r.notice) notify(r.notice);
-    return true;
   } catch {
     notify("ERR");
-    return false;
+    restore();
   } finally {
     update({ pending: "", pendingThumb: "" });
   }
@@ -174,22 +187,21 @@ const submit = async (question: string, audio: boolean, shot: boolean, thumb: st
 export const sendChat = async () => {
   if (state.recording) await toggleAudio();
   const question = state.draft.trim();
-  const audio = state.audio > 0;
-  if ((!question && !audio && !state.shot) || state.pending || state.shooting) return;
-  if (await submit(question, audio, state.shot, state.thumb)) update({ draft: "" });
+  if ((!question && state.audio <= 0 && !state.shot) || state.pending || state.shooting) return;
+  await submit({ question, audio: state.audio, shot: state.shot, thumb: state.thumb, photo: state.photo });
 };
 
 /** Atalho de jogo: captura o print sozinho e envia a pergunta junto. */
 export const quickAsk = async (question: string) => {
   if (state.pending || state.shooting || state.recording) return;
   if (!state.shot) await attachShot(); // se falhar, a pergunta segue sem print
-  await submit(question, false, state.shot, state.thumb);
+  await submit({ question, audio: 0, shot: state.shot, thumb: state.thumb, photo: state.photo }, true);
 };
 
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory();
-  update({ messages: [], audio: 0, shot: false, thumb: "", recording: false });
+  update({ messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false });
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));
 };
 
