@@ -20,6 +20,9 @@ export default function QamPanel() {
   const [open, setOpen] = useState(false);
   const [height, setHeight] = useState(520);
   const root = useRef<HTMLDivElement>(null);
+  const chat = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const [frozen, setFrozen] = useState(0);
   const visible = useQuickAccessVisible();
   const canSend = !pending && (!!draft.trim() || recording || audio > 0 || shot);
 
@@ -45,10 +48,19 @@ export default function QamPanel() {
     return () => clearTimeout(timer);
   }, [visible]);
 
+  // A lista abre abaixo do botão; o chat mantém o tamanho e o menu passa a rolar.
+  const toggleSettings = () => {
+    setFrozen(chat.current?.clientHeight ?? 200);
+    setOpen(!open);
+    if (!open) setTimeout(() => panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 100);
+  };
+
   return (
-    <div ref={root} className="px-glass-scope px-qam px-chat" style={{ height }}>
+    <div ref={root} className="px-glass-scope px-qam px-chat" style={open ? { overflow: "visible" } : { height }}>
       <style>{CSS_ALL}</style>
-      {open ? <div className="px-list"><Settings /></div> : <ChatList messages={messages} pending={pending} />}
+      <div ref={chat} className="px-chatbox" style={open ? { height: frozen, flex: "none" } : undefined}>
+        <ChatList messages={messages} pending={pending} />
+      </div>
 
       <Focusable className="px-controls">
         <AudioStatus />
@@ -66,20 +78,21 @@ export default function QamPanel() {
             </span>
           </div>
         )}
-        <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
-        <Focusable style={{ display: "grid", gridTemplateColumns: "minmax(0,5fr) minmax(0,3fr)", gap: 6 }} {...horizontal}>
-          <GButton icon={<FaCog />} on={open} onClick={() => setOpen(!open)}>{t("settings")} {open ? "▲" : "▼"}</GButton>
-          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
-        </Focusable>
         <Focusable className="px-btnrow g3" {...horizontal}>
-          <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
-            {t(recording ? "stop" : "audio")}
-          </GButton>
+          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
           <GButton icon={<FaCamera />} on={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>
             {t("print")}{shot ? " ✓" : ""}
           </GButton>
-          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
+          <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
+            {t(recording ? "stop" : "audio")}
+          </GButton>
         </Focusable>
+        <Focusable className="px-btnrow g2" {...horizontal}>
+          <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
+          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
+        </Focusable>
+        <GButton icon={<FaCog />} on={open} onClick={toggleSettings}>{t("settings")} {open ? "▲" : "▼"}</GButton>
+        {open && <div ref={panel}><Settings /></div>}
       </Focusable>
       <Signature className="px-sign" />
     </div>

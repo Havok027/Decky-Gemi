@@ -102,6 +102,8 @@ export const CSS_ALL = `
 .px-wave small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #cbd5e1; font-size: 12px; }
 .px-glass-scope .px-wave .DialogButton.px-own { width: 32px !important; min-width: 0 !important; height: 32px !important;
   min-height: 0 !important; padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important; flex: none !important; }
+.px-chatbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.px-glass-scope .px-btnrow .DialogButton.px-own { min-width: 0 !important; gap: 4px; padding: 0 4px !important; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

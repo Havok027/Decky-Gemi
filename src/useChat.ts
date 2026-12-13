@@ -29,8 +29,8 @@ let switching = false;
 
 const finishAudio = async () => {
   const seconds = await stopAudio();
-  update({ recording: false, audio: seconds });
-  if (!seconds) notify("SHORT");
+  update({ recording: false, audio: Math.max(0, seconds) });
+  if (seconds <= 0) notify(seconds < 0 ? "SILENT" : "SHORT");
 };
 
 /** Começa ou encerra a gravação; o áudio só é enviado no botão Enviar. */
@@ -42,7 +42,7 @@ export const toggleAudio = async () => {
     else {
       update({ audio: 0 });
       const error = await startAudio();
-      if (error) notify(error);
+      if (error) toaster.toast({ title: t("MIC"), body: error.split("|")[1] ?? "" });
       else update({ recording: true });
     }
   } catch {
