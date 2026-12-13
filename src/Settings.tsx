@@ -1,12 +1,14 @@
 import { FileSelectionType, openFilePicker } from "@decky/api";
 import { DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { importKey, setKey, setModel, setSearch, setStyle, testKey } from "./api";
+import { importKey, setKey, setAutoswitch, setModel, setSearch, setStyle, testKey } from "./api";
 import { t } from "./i18n";
 import { GButton, Skin } from "./ui";
+import { modelLabel } from "./models";
+import type { ModelInfo } from "./types";
 import { loadChat, notify as toast } from "./useChat";
 
-const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+const FALLBACK: ModelInfo[] = [{ id: "gemini-3.8-flash", group: "best" }];
 const KEY_URL = "https://aistudio.google.com/apikey";
 
 /** Testa a conexão e avisa o resultado; devolve o código para o status na tela. */
@@ -45,7 +47,9 @@ export default function Settings() {
   const [hasKey, setHasKey] = useState(false);
   const [search, setSearchOn] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
-  const [model, setModelName] = useState(MODELS[0]);
+  const [model, setModelName] = useState(FALLBACK[0].id);
+  const [models, setModels] = useState<ModelInfo[]>(FALLBACK);
+  const [auto, setAuto] = useState(true);
   const [style, setStyleName] = useState("normal");
 
   const load = () =>
@@ -53,6 +57,8 @@ export default function Settings() {
       setHasKey(s.has_key);
       setSearchOn(s.search);
       setModelName(s.model);
+      if (s.models?.length) setModels(s.models);
+      setAuto(s.autoswitch !== false);
       setStyleName(s.style || "normal");
     });
   useEffect(load, []);
@@ -107,11 +113,12 @@ export default function Settings() {
         </PanelSectionRow>
       )}
       {row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
+      {row(`${t("autoswitch")}: ${t(auto ? "on" : "off")}`, () => { setAuto(!auto); void setAutoswitch(!auto); })}
       <PanelSectionRow>
         <DropdownItem
           label={t("model")}
           layout="below"
-          rgOptions={MODELS.map((m) => ({ data: m, label: m }))}
+          rgOptions={models.map((m) => ({ data: m.id, label: modelLabel(m.id, m.group) }))}
           selectedOption={model}
           onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
         />

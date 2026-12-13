@@ -179,5 +179,13 @@ export const CSS_ALL = `
 .px-glass-scope .px-head .DialogButton.px-own { height: 36px !important; }
 .px-chat .px-sign { font-size: 10px; padding: 2px 0 0; }
 
+/* ---- 0.1.20: mensagens do sistema e troca de modelo ---- */
+.px-msg.system { justify-content: center; }
+.px-sys { max-width: 94%; padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.35; text-align: center;
+  background: rgba(255,255,255,.07); border: 1px dashed rgba(255,255,255,.3); color: #cbd5e1; overflow-wrap: anywhere; }
+.px-pick { display: flex; align-items: center; gap: 8px; margin-top: 6px; text-align: left; }
+.px-pick-drop { flex: 1; min-width: 0; }
+.px-glass-scope .px-pick .DialogButton.px-own { flex: none; width: 64px !important; min-width: 0 !important; margin: 0 !important; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

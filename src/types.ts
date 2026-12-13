@@ -1,7 +1,8 @@
 export const ROUTE = "/decky-gemi/main";
 
 export interface Source { title: string; url: string }
-export interface Msg { role: "user" | "model"; text: string; sources?: Source[]; clip?: number; thumb?: string }
+export interface ModelInfo { id: string; group: string }
+export interface Msg { role: "user" | "model" | "system"; sys?: { from: string; to: string }; text: string; sources?: Source[]; clip?: number; thumb?: string }
 
 /** Respostas do questionário de configurações. */
 export interface Answers { res: "720p" | "800p" | "1200p"; fps: 30 | 40 | 60; fg: boolean; fsr: boolean; prio: "bat" | "bal" | "perf" }

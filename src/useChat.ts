@@ -1,9 +1,9 @@
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, cancelAsk, clearHistory, getDevice, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
+import { ask, cancelAsk, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
 import { t } from "./i18n";
-import type { Answers, Msg } from "./types";
+import type { Answers, ModelInfo, Msg } from "./types";
 
 const SPOILER_KEY = "decky-gemi-nospoil";
 function loadSpoiler(): boolean {
@@ -11,7 +11,7 @@ function loadSpoiler(): boolean {
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), quick: false, pendingThumb: "", game: "" };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", pendingThumb: "", game: "" };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -38,7 +38,7 @@ export const toggleGame = () => update({ useGame: !state.useGame });
 /** Sincroniza com o histórico salvo no backend. */
 export const loadChat = async () => {
   const saved = await getState();
-  if (!state.pending) update({ messages: saved.history });
+  update({ models: saved.models, autoswitch: saved.autoswitch, ...(state.pending ? {} : { messages: saved.history }) });
   return saved;
 };
 
@@ -196,6 +196,7 @@ interface Outgoing { question: string; audio: number; shot: boolean; thumb: stri
 interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string }
 
 let run = 0;
+let retry: { out: Outgoing; keepDraft: boolean } | null = null;
 let undo: (() => void) | null = null;
 
 /** Envia já limpando o campo (o texto não fica na tela); se falhar ou for parado, devolve tudo ao usuário. */
@@ -220,6 +221,10 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.error !== "CANCELLED") notify(r.error, r.code);
+      if (r.error === "QUOTA" || r.error === "MODEL") {
+        retry = { out, keepDraft }; // depois de escolher o modelo, reenvia esta mensagem
+        update({ quota: r.model ?? "" });
+      }
       restore();
       return;
     }
@@ -227,8 +232,11 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
     update({
       messages: [...state.messages,
         { role: "user", text: `${out.shot ? "📷 " : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: out.shot && out.thumb ? out.thumb : undefined },
+        ...(r.switched ? [{ role: "system" as const, text: "", sys: r.switched }] : []),
         { role: "model", text: r.text ?? "", sources: r.sources }],
+      quota: "",
     });
+    retry = null;
     if (r.notice) notify(r.notice);
     if (!onScreen.qam && !onScreen.full) {
       const text = (r.text ?? "").replace(/\s+/g, " ").trim();
@@ -247,6 +255,15 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
 };
 
 /** Para a pesquisa em andamento e devolve a mensagem ao campo para enviar outra. */
+/** OK do seletor de modelo: troca e reenvia a mensagem que ficou sem resposta. */
+export const chooseModel = async (id: string) => {
+  await setModel(id).catch(() => {});
+  update({ quota: "" });
+  const again = retry;
+  retry = null;
+  if (again) await submit(again.out, again.keepDraft);
+};
+
 export const stopAsk = async () => {
   const back = undo;
   if (!back) return;
@@ -304,7 +321,8 @@ export const askSettings = async (a: Answers) => {
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory();
-  update({ messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false });
+  update({ messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
+  retry = null;
   fulls.clear();
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));
 };
