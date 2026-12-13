@@ -75,6 +75,7 @@ class Plugin:
     async def get_state(self) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", True),
+                "model": cfg.get("model", DEFAULT_MODEL),
                 "history": self._load(self._hist(), [])}
 
     async def set_search(self, on: bool) -> None:
@@ -90,12 +91,23 @@ class Plugin:
                 found = parse_ini(fh.read())
         except (OSError, UnicodeError):
             return False
-        key = found.get("GEMINI_API_KEY", "")
+        return self._store(found.get("GEMINI_API_KEY", ""), found.get("GEMINI_MODEL", ""))
+
+    async def set_key(self, key: str) -> bool:
+        return self._store(key.strip())
+
+    async def set_model(self, model: str) -> None:
+        cfg = self._load(self._cfg(), {})
+        cfg["model"] = model
+        self._save(self._cfg(), cfg)
+
+    def _store(self, key: str, model: str = "") -> bool:
         if len(key) < 20 or not key.isascii() or any(c.isspace() for c in key):
             return False
         cfg = self._load(self._cfg(), {})
         cfg["key"] = key
-        cfg["model"] = found.get("GEMINI_MODEL") or DEFAULT_MODEL
+        if model:
+            cfg["model"] = model
         self._save(self._cfg(), cfg)
         return True
 

@@ -1,5 +1,5 @@
-# Decky-Gemi 0.1.0
+# Decky-Gemi 0.1.1
 
-- Pesquisa com Gemini em tela cheia, com busca Google (liga/desliga) e fontes.
-- Importação da chave da API por arquivo .ini.
-- Histórico de conversa e interface em PT, EN e ES.
+- Botão Configurações no menu rápido com lista de opções.
+- A chave da API pode ser digitada ou colada direto (o .ini continua opcional).
+- Escolha do modelo, busca Google e limpeza do histórico nas Configurações.
