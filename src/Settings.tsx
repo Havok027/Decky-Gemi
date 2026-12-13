@@ -17,8 +17,10 @@ const check = async () => {
   return code;
 };
 
-function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: () => void }) {
-  const [value, setValue] = useState("");
+const MASK = "********";
+
+function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onSaved: () => void; saved: boolean }) {
+  const [value, setValue] = useState(saved ? MASK : "");
   const save = async () => {
     if (!(await setKey(value))) return toast("BAD_KEY");
     closeModal?.();
@@ -29,9 +31,9 @@ function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: (
       <Skin>
         <div style={{ whiteSpace: "pre-line", fontSize: 13, opacity: 0.85 }}>{t("help")}</div>
         <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL); }}>{t("getkey")}</GButton>
-        <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value)} />
+        <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value.replace(/^\*+/, ""))} />
         <div className="px-modal-actions">
-          <GButton disabled={!value.trim()} onClick={() => void save()}>{t("save")}</GButton>
+          <GButton disabled={!value.trim() || value === MASK} onClick={() => void save()}>{t("save")}</GButton>
           <GButton onClick={() => closeModal?.()}>{t("close")}</GButton>
         </div>
       </Skin>
@@ -75,13 +77,14 @@ export default function Settings() {
   );
 
   return (
+    <div className="px-settings">
     <PanelSection>
       {!hasKey && (
         <PanelSectionRow>
           <div className="px-hint">{t("keyhint")}</div>
         </PanelSectionRow>
       )}
-      {row(`${t("apikey")}${hasKey ? " ✓" : ""}`, () => showModal(<KeyModal onSaved={saved} />))}
+      {row(`${t("apikey")}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal onSaved={saved} saved={hasKey} />))}
       {row(t("key"), () => void pickIni())}
       {row(t("test"), () => void test())}
       {status !== null && (
@@ -100,5 +103,6 @@ export default function Settings() {
         />
       </PanelSectionRow>
     </PanelSection>
+    </div>
   );
 }

@@ -122,9 +122,8 @@ export const sendChat = async () => {
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory();
-  await discardShot();
-  await dropAudio();
   update({ messages: [], audio: 0, shot: false, recording: false });
+  await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));
 };
 
 export function useChat() {

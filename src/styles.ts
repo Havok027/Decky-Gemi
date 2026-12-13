@@ -104,6 +104,8 @@ export const CSS_ALL = `
   min-height: 0 !important; padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important; flex: none !important; }
 .px-chatbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .px-glass-scope .px-btnrow .DialogButton.px-own { min-width: 0 !important; gap: 4px; padding: 0 4px !important; white-space: nowrap; }
+.px-chat .px-controls .px-settings { padding-top: 4px; }
+.px-chat .px-controls .px-settings .px-own { margin: 5px 0 !important; }
 
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;
