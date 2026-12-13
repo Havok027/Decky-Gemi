@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 import decky  # type: ignore
 
 from audio import Recorder
+from media import Screenshot
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
@@ -63,6 +64,13 @@ def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str,
 
 class Plugin:
     _recorder = Recorder()
+    _shot = Screenshot()
+
+    async def take_shot(self) -> bool:
+        return await self._shot.take()
+
+    async def discard_shot(self) -> None:
+        self._shot.discard()
 
     async def start_audio(self) -> str:
         return await self._recorder.start()
@@ -154,7 +162,7 @@ class Plugin:
     async def clear_history(self) -> None:
         self._save(self._hist(), [])
 
-    async def ask(self, question: str, game: str = "", audio: bool = False) -> Dict[str, Any]:
+    async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
@@ -167,6 +175,10 @@ class Plugin:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
         if game:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
+        image = self._shot.path if shot and self._shot.path.is_file() else None
+        if image:
+            parts.append({"inlineData": {"mimeType": "image/png",
+                                         "data": base64.b64encode(image.read_bytes()).decode()}})
         contents.append({"role": "user", "parts": parts})
         try:
             args = (cfg["key"], cfg.get("model", DEFAULT_MODEL), contents)
@@ -194,13 +206,18 @@ class Plugin:
         if clip:
             await self._recorder.cancel()
             question = f"🎤 {question}".strip()
+        if image:
+            self._shot.discard()
+            question = f"📷 {question}".strip()
         history += [{"role": "user", "text": question}, {"role": "model", **reply}]
         self._save(self._hist(), history[-40:])
         return reply
 
     async def _main(self):
+        self._shot.discard()  # sobra de uma sessão anterior
         decky.logger.info("Decky-Gemi iniciado")
 
     async def _unload(self):
         await self._recorder.cancel()
+        self._shot.discard()
         decky.logger.info("Decky-Gemi encerrado")

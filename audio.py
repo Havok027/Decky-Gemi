@@ -9,12 +9,16 @@ from typing import Optional
 
 import decky  # type: ignore
 
+from media import session_env
+
 RATE = 16000
 SECOND = RATE * 2
 LIMIT = 30 * SECOND
 COMMANDS = (
     ["parec", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1", "--latency-msec=50"],
+    ["parecord", "--raw", "--format=s16le", f"--rate={RATE}", "--channels=1"],
     ["gst-launch-1.0", "-q", "pulsesrc", "!", f"audio/x-raw,format=S16LE,rate={RATE},channels=1", "!", "fdsink", "fd=1"],
+    ["pw-record", f"--rate={RATE}", "--channels=1", "--format=s16", "-"],
 )
 
 
@@ -36,20 +40,20 @@ class Recorder:
 
     async def start(self) -> str:
         await self.cancel()
-        command = next((c for c in COMMANDS if shutil.which(c[0])), None)
-        if not command:
-            return "MIC"
-        env = dict(os.environ)
-        env.pop("LD_LIBRARY_PATH", None)  # o do Decky quebra binários do sistema
-        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid() or 1000}")
-        try:
-            self.proc = await asyncio.create_subprocess_exec(
-                *command, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-            first = await asyncio.wait_for(self.proc.stdout.read(3200), 3)
-        except (OSError, asyncio.TimeoutError):
-            first = b""
-        if not first:
+        # Tenta cada ferramenta até uma delas entregar som.
+        for command in COMMANDS:
+            if not shutil.which(command[0]):
+                continue
+            try:
+                self.proc = await asyncio.create_subprocess_exec(
+                    *command, env=session_env(), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                first = await asyncio.wait_for(self.proc.stdout.read(3200), 3)
+            except (OSError, asyncio.TimeoutError):
+                first = b""
+            if first:
+                break
             await self.cancel()
+        else:
             return "MIC"
         self.pcm.extend(first)
         self.task = asyncio.create_task(self._read(self.proc))

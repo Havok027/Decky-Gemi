@@ -1,4 +1,6 @@
-# Decky-Gemi 0.1.6
+# Decky-Gemi 0.1.7
 
-- Perguntas por áudio, com onda que reage ao volume e limite de 30 segundos.
-- O áudio fica anexado e só é enviado ao tocar em Enviar.
+- Visual escuro e neutro, com destaque só no foco, na gravação e no print anexado.
+- Barra de gravação no lugar do campo de texto, com onda e lixeira.
+- Print anexado à pergunta, apagado após o envio ou descarte.
+- Mais alternativas de captura de áudio.
