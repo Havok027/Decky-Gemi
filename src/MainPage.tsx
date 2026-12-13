@@ -1,7 +1,7 @@
-import { FileSelectionType, openFilePicker, toaster } from "@decky/api";
+import { toaster } from "@decky/api";
 import { Focusable, Navigation, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, clearHistory, getState, importKey, setSearch } from "./api";
+import { ask, getState } from "./api";
 import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
@@ -15,13 +15,11 @@ export default function MainPage() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [search, setSearchOn] = useState(true);
 
   useEffect(() => {
     getState()
       .then((s) => {
         setMessages(s.history);
-        setSearchOn(s.search);
         if (!s.has_key) toast(t("NO_KEY"));
       })
       .catch(() => toast(t("ERR")));
@@ -46,28 +44,12 @@ export default function MainPage() {
     }
   };
 
-  const pickKey = async () => {
-    let path: string;
-    try {
-      const file = await openFilePicker(FileSelectionType.FILE, "/home/deck/Downloads", true, false, undefined, ["ini"], false, false);
-      path = file.realpath || file.path;
-    } catch {
-      return; // seletor fechado pelo usuário
-    }
-    toast(t((await importKey(path)) ? "keyok" : "BAD_KEY"));
-  };
-
   return (
     <Focusable className="px-full px-glass-scope" onCancel={() => Navigation.NavigateBack()}>
       <style>{CSS_ALL}</style>
-      <Focusable className="px-row" {...row}>
+      <div className="px-row">
         <b className="px-title">{t("app")}</b>
-        <GButton on={search} onClick={() => { setSearchOn(!search); void setSearch(!search); }}>
-          {t("search")}: {t(search ? "on" : "off")}
-        </GButton>
-        <GButton onClick={() => void pickKey()}>{t("key")}</GButton>
-        <GButton disabled={busy} onClick={() => void clearHistory().then(() => setMessages([]))}>{t("clear")}</GButton>
-      </Focusable>
+      </div>
 
       <Focusable style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: 4 }}>
         {!messages.length && <div className="px-hint">{t("empty")}</div>}
