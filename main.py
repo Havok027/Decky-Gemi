@@ -38,14 +38,23 @@ def parse_reply(data: Dict[str, Any]) -> Dict[str, Any]:
     return {"text": text, "sources": sources[:5]}
 
 
+def ssl_context() -> ssl.SSLContext:
+    return ssl.create_default_context(cafile=CA_FILE if os.path.isfile(CA_FILE) else None)
+
+
+def check_model(key: str, model: str) -> None:
+    req = urllib.request.Request(URL.format(model).split(":generateContent")[0], headers={"x-goog-api-key": key})
+    with urllib.request.urlopen(req, timeout=20, context=ssl_context()):
+        pass
+
+
 def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str, Any]:
     body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
     if search:
         body["tools"] = [{"google_search": {}}]
     req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "x-goog-api-key": key})
-    ctx = ssl.create_default_context(cafile=CA_FILE if os.path.isfile(CA_FILE) else None)
-    with urllib.request.urlopen(req, timeout=60, context=ctx) as res:
+    with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as res:
         return parse_reply(json.load(res))
 
 
@@ -74,7 +83,7 @@ class Plugin:
 
     async def get_state(self) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
-        return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", True),
+        return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", False),
                 "model": cfg.get("model", DEFAULT_MODEL),
                 "history": self._load(self._hist(), [])}
 
@@ -111,6 +120,19 @@ class Plugin:
         self._save(self._cfg(), cfg)
         return True
 
+    async def test_key(self) -> str:
+        """Confere chave e modelo sem gerar texto. Retorna "" se estiver tudo certo."""
+        cfg = self._load(self._cfg(), {})
+        if not cfg.get("key"):
+            return "NO_KEY"
+        try:
+            await asyncio.to_thread(check_model, cfg["key"], cfg.get("model", DEFAULT_MODEL))
+        except urllib.error.HTTPError as err:
+            return {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}.get(err.code, "ERR")
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return "NET"
+        return ""
+
     async def clear_history(self) -> None:
         self._save(self._hist(), [])
 
@@ -124,10 +146,12 @@ class Plugin:
         contents.append({"role": "user", "parts": [{"text": question}]})
         try:
             reply = await asyncio.to_thread(call_gemini, cfg["key"], cfg.get("model", DEFAULT_MODEL),
-                                            contents, cfg.get("search", True))
+                                            contents, cfg.get("search", False))
         except urllib.error.HTTPError as err:
             decky.logger.warning(f"Gemini HTTP {err.code}")
             codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
+            if cfg.get("search", False) and err.code in (403, 429):
+                return {"error": "SEARCH"}
             return {"error": codes.get(err.code, "ERR")}
         except (urllib.error.URLError, TimeoutError, OSError) as err:
             decky.logger.warning(f"Gemini rede: {err}")
