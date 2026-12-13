@@ -149,5 +149,15 @@ export const CSS_ALL = `
 .px-qz-row { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .px-qz-row .px-btnrow { margin: 0; }
 
+/* ---- 0.1.16: selo do jogo, atalhos recolhidos e compositor ---- */
+.px-badge-row { display: flex; justify-content: center; padding: 2px 0 6px; }
+.px-badge-row .px-badge { display: inline-flex; align-items: center; gap: 8px; padding: 4px 16px; border-radius: 999px;
+  background: rgba(32,120,110,.55); border: 1px solid rgba(94,234,212,.45); font-weight: 700; font-size: 14px; color: #e8fffb; }
+.px-full .px-badge-row { padding: 0; }
+.px-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 18px;
+  background: rgba(14,20,30,.55); border: 1px solid rgba(255,255,255,.2); }
+.px-glass-scope .px-composer .px-input input { background: transparent !important; border-color: transparent !important; }
+.px-composer .px-btnrow { margin: 0; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

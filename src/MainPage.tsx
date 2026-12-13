@@ -7,13 +7,14 @@ import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import ChatList from "./ChatList";
+import { GameBadge, QuickToggle } from "./Shortcuts";
 import { GButton, ShotChip } from "./ui";
 import { loadChat, notify, runningGame, sendChat, setDraft, setPanelVisible, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
 export default function MainPage() {
-  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting, thumb, pendingThumb } = useChat();
+  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting, thumb, pendingThumb, quick } = useChat();
   const busy = !!pending;
   const running = runningGame();
   const game = useGame ? running : "";
@@ -41,16 +42,18 @@ export default function MainPage() {
       <style>{CSS_ALL}</style>
       <Focusable className="px-row" {...row}>
         <b className="px-title">{t("app")}</b>
+        {!!running && <GameBadge game={running} />}
         {!!running && (
           <GButton on={useGame} onClick={toggleGame}>
-            {t("game")}: {useGame ? running : t("off")}
+            {t("ctx")}: {t(useGame ? "on" : "off")}
           </GButton>
         )}
       </Focusable>
 
       <div className="px-chatbox px-full-chat">
-        <ChatList messages={messages} pending={pending} pendingThumb={pendingThumb} game={game} />
+        <ChatList messages={messages} pending={pending} pendingThumb={pendingThumb} game={game} quick={quick} />
       </div>
+      {!!game && <QuickToggle />}
 
       <AudioStatus />
 

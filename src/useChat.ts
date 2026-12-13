@@ -11,7 +11,7 @@ function loadSpoiler(): boolean {
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), pendingThumb: "", game: "" };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), quick: false, pendingThumb: "", game: "" };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -25,8 +25,10 @@ export const setDraft = (draft: string) => update({ draft });
 let poller: ReturnType<typeof setInterval> | undefined;
 const pollGame = () => {
   const game = runningGame();
-  if (game !== state.game) update({ game });
+  if (game !== state.game) update({ game, ...(game ? {} : { quick: false }) });
 };
+export const toggleQuick = () => update({ quick: !state.quick });
+export const closeQuick = () => { if (state.quick) update({ quick: false }); };
 export const toggleSpoiler = () => {
   update({ spoiler: !state.spoiler });
   try { localStorage.setItem(SPOILER_KEY, state.spoiler ? "1" : "0"); } catch { /* sem armazenamento */ }
@@ -265,8 +267,12 @@ export const sendChat = async () => {
 /** Atalho de jogo: captura o print sozinho e envia a pergunta junto (ou só a pergunta, sem print). */
 export const quickAsk = async (question: string, withShot = true) => {
   if (state.pending || state.shooting || state.recording) return;
-  if (withShot && !state.shot) await attachShot(); // se falhar, a pergunta segue sem print
+  const auto = withShot && !state.shot; // print tirado por este atalho, não pelo botão Print
+  if (auto) await attachShot(); // se falhar, a pergunta segue sem print
+  const mine = auto ? state.thumb : "";
   await submit({ question, audio: 0, shot: withShot && state.shot, thumb: state.thumb, photo: state.photo }, true);
+  // Se o envio falhou ou foi parado, o print automático não fica anexado no botão Print.
+  if (auto && state.shot && !state.pending && state.thumb === mine) await removeShot();
 };
 
 let device = "";

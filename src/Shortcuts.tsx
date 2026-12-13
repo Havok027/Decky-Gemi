@@ -1,9 +1,9 @@
-import { Focusable, ModalRoot, showModal } from "@decky/ui";
+import { Focusable } from "@decky/ui";
 import { FaGamepad } from "react-icons/fa";
 import { t } from "./i18n";
-import { GButton, Skin } from "./ui";
+import { GButton } from "./ui";
 import { openQuestionnaire } from "./Questionnaire";
-import { quickAsk, toggleSpoiler, useChat } from "./useChat";
+import { quickAsk, toggleQuick, toggleSpoiler, useChat } from "./useChat";
 
 const ITEMS: Array<[string, string]> = [["💡", "1"], ["🧭", "2"], ["⚔️", "3"], ["🎯", "4"], ["⚙️", "5"]];
 
@@ -26,13 +26,17 @@ export default function Shortcuts({ game, disabled, onPick }: { game: string; di
   );
 }
 
-function ShortcutsModal({ game, closeModal }: { game: string; closeModal?: () => void }) {
+/** Selo com o jogo ativo, no topo. */
+export function GameBadge({ game }: { game: string }) {
   return (
-    <ModalRoot closeModal={closeModal} onCancel={closeModal}>
-      <Skin><Shortcuts game={game} onPick={closeModal} /></Skin>
-    </ModalRoot>
+    <div className="px-badge-row">
+      <span className="px-badge"><FaGamepad /> {t("badge", { game })}</span>
+    </div>
   );
 }
 
-/** Atalhos de jogo a qualquer momento, mesmo com o chat em andamento. */
-export const openShortcuts = (game: string) => showModal(<ShortcutsModal game={game} />);
+/** Botão que recolhe/expande os atalhos de jogo (recolhidos por padrão). */
+export function QuickToggle() {
+  const { quick } = useChat();
+  return <GButton on={quick} onClick={toggleQuick}>⚡ {t("quick")} {quick ? "▴" : "▾"}</GButton>;
+}
