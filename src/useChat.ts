@@ -1,12 +1,17 @@
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, clearHistory, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
+import { ask, cancelAsk, clearHistory, getDevice, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
 import { t } from "./i18n";
 import type { Msg } from "./types";
 
+const SPOILER_KEY = "decky-gemi-nospoil";
+function loadSpoiler(): boolean {
+  try { return localStorage.getItem(SPOILER_KEY) === "1"; } catch { return false; }
+}
+
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", pendingThumb: "", game: "" };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), pendingThumb: "", game: "" };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -21,6 +26,10 @@ const pollGame = () => {
   const game = runningGame();
   if (game !== state.game) update({ game });
 };
+export const toggleSpoiler = () => {
+  update({ spoiler: !state.spoiler });
+  try { localStorage.setItem(SPOILER_KEY, state.spoiler ? "1" : "0"); } catch { /* sem armazenamento */ }
+};
 export const toggleGame = () => update({ useGame: !state.useGame });
 
 /** Sincroniza com o histórico salvo no backend. */
@@ -28,6 +37,15 @@ export const loadChat = async () => {
   const saved = await getState();
   if (!state.pending) update({ messages: saved.history });
   return saved;
+};
+
+/** Imagens maiores só na memória (miniatura -> JPEG), para abrir a foto do chat. Máx. 6. */
+const fulls = new Map<string, string>();
+export const fullOf = (thumb: string): string => fulls.get(thumb) ?? thumb;
+const remember = (thumb: string, photo: string) => {
+  if (!thumb || !photo) return;
+  fulls.set(thumb, `data:image/jpeg;base64,${photo}`);
+  while (fulls.size > 6) fulls.delete(fulls.keys().next().value as string);
 };
 
 let switching = false;
@@ -148,8 +166,14 @@ export const listen = async (key: number) => {
 
 interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string }
 
-/** Envia já limpando o campo (o texto não fica na tela); se falhar, devolve tudo ao usuário. */
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string }
+
+let run = 0;
+let undo: (() => void) | null = null;
+
+/** Envia já limpando o campo (o texto não fica na tela); se falhar ou for parado, devolve tudo ao usuário. */
 const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
+  const id = ++run;
   const hasAudio = out.audio > 0;
   const draft = state.draft;
   update({
@@ -163,13 +187,16 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
     ...(hasAudio ? { audio: out.audio } : {}),
     ...(out.shot ? { shot: true, thumb: out.thumb, photo: out.photo } : {}),
   });
+  undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "");
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler);
+    if (id !== run) return; // parado pelo usuário
     if (r.error) {
-      notify(r.error);
+      if (r.error !== "CANCELLED") notify(r.error);
       restore();
       return;
     }
+    if (out.shot) remember(out.thumb, out.photo);
     update({
       messages: [...state.messages,
         { role: "user", text: `${out.shot ? "📷 " : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: out.shot && out.thumb ? out.thumb : undefined },
@@ -177,11 +204,26 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
     });
     if (r.notice) notify(r.notice);
   } catch {
+    if (id !== run) return;
     notify("ERR");
     restore();
   } finally {
-    update({ pending: "", pendingThumb: "" });
+    if (id === run) {
+      undo = null;
+      update({ pending: "", pendingThumb: "" });
+    }
   }
+};
+
+/** Para a pesquisa em andamento e devolve a mensagem ao campo para enviar outra. */
+export const stopAsk = async () => {
+  const back = undo;
+  if (!back) return;
+  undo = null;
+  run++;
+  update({ pending: "", pendingThumb: "" });
+  back();
+  await cancelAsk().catch(() => {});
 };
 
 export const sendChat = async () => {
@@ -191,17 +233,27 @@ export const sendChat = async () => {
   await submit({ question, audio: state.audio, shot: state.shot, thumb: state.thumb, photo: state.photo });
 };
 
-/** Atalho de jogo: captura o print sozinho e envia a pergunta junto. */
-export const quickAsk = async (question: string) => {
+/** Atalho de jogo: captura o print sozinho e envia a pergunta junto (ou só a pergunta, sem print). */
+export const quickAsk = async (question: string, withShot = true) => {
   if (state.pending || state.shooting || state.recording) return;
-  if (!state.shot) await attachShot(); // se falhar, a pergunta segue sem print
-  await submit({ question, audio: 0, shot: state.shot, thumb: state.thumb, photo: state.photo }, true);
+  if (withShot && !state.shot) await attachShot(); // se falhar, a pergunta segue sem print
+  await submit({ question, audio: 0, shot: withShot && state.shot, thumb: state.thumb, photo: state.photo }, true);
+};
+
+let device = "";
+
+/** Pergunta as melhores configurações do jogo aberto para este aparelho. */
+export const askSettings = async () => {
+  if (state.pending || state.shooting || state.recording) return;
+  if (!device) device = (await getDevice().catch(() => "")) || "Steam Deck";
+  await quickAsk(t("q5ask", { game: state.game, device }), false);
 };
 
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory();
   update({ messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false });
+  fulls.clear();
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));
 };
 

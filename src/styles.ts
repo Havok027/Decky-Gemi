@@ -130,7 +130,21 @@ export const CSS_ALL = `
 .px-quick-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .px-glass-scope .px-quick .DialogButton.px-own { height: auto !important; min-height: 34px !important; margin: 0 !important;
   padding: 6px 10px !important; justify-content: flex-start !important; text-align: left; white-space: normal !important; font-size: 13px; }
-.px-sub { display: block; font-size: 11px; opacity: .7; }
+.px-q { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.px-q-t { font-size: 15px; font-weight: 700; }
+.px-sub { display: block; font-size: 12px; opacity: .72; line-height: 1.25; }
+.px-glass-scope .px-quick .DialogButton.px-own.px-on { justify-content: center !important; }
+
+/* ---- 0.1.13: tela cheia, foto clicável ---- */
+.px-msg-thumb-btn { display: inline-block; border-radius: 8px; margin-bottom: 6px; }
+.px-msg-thumb-btn.gpfocus, .px-msg-thumb-btn:focus-visible { box-shadow: 0 0 0 2px #fff !important; }
+.px-full .px-full-chat { flex: 1; min-height: 0; }
+.px-full .px-list { padding: 4px 12px; }
+.px-full .px-bubble { max-width: 68%; font-size: 15px; line-height: 1.45; padding: 10px 14px; }
+.px-full .px-msg-thumb { width: 220px; }
+.px-full .px-quick { max-width: 560px; }
+.px-full .px-input > div:not(.px-chip) { flex: 1 1 auto; min-width: 0; }
+.px-full .px-input input { width: 100%; box-sizing: border-box; }
 
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

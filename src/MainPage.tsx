@@ -1,18 +1,19 @@
 import { Focusable, Navigation, TextField } from "@decky/ui";
+import { FaStop } from "react-icons/fa";
 import { useEffect } from "react";
 import AudioStatus from "./AudioStatus";
 import Waveform from "./Waveform";
 import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
-import Shortcuts from "./Shortcuts";
+import ChatList from "./ChatList";
 import { GButton, ShotChip } from "./ui";
-import { listen, loadChat, notify, runningGame, sendChat, setDraft, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
+import { loadChat, notify, runningGame, sendChat, setDraft, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
 export default function MainPage() {
-  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting, thumb } = useChat();
+  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting, thumb, pendingThumb } = useChat();
   const busy = !!pending;
   const running = runningGame();
   const game = useGame ? running : "";
@@ -43,26 +44,9 @@ export default function MainPage() {
         )}
       </Focusable>
 
-      <Focusable style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: 4 }}>
-        {!messages.length && !busy && (game ? <Shortcuts game={game} /> : <div className="px-hint">{t("empty")}</div>)}
-        {messages.map((m, i) => (
-          <Focusable key={i} className="px-panel px-focusable" style={{ flexShrink: 0 }} onActivate={() => {}}>
-            <div className="px-label">{m.role === "user" ? t("you") : "Gemini"}</div>
-            {!!m.thumb && <img className="px-msg-thumb" src={m.thumb} alt="" />}
-            <div style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{m.text}</div>
-            {!!m.clip && <GButton onClick={() => void listen(m.clip!)}>▶ {t("listen")}</GButton>}
-            {!!m.sources?.length && (
-              <Focusable className="px-row" style={{ marginTop: 8 }} {...row}>
-                <span>{t("sources")}:</span>
-                {m.sources.map((s) => (
-                  <GButton key={s.url} onClick={() => Navigation.NavigateToExternalWeb(s.url)}>{s.title}</GButton>
-                ))}
-              </Focusable>
-            )}
-          </Focusable>
-        ))}
-        {busy && <div className="px-hint">{t("wait")}</div>}
-      </Focusable>
+      <div className="px-chatbox px-full-chat">
+        <ChatList messages={messages} pending={pending} pendingThumb={pendingThumb} game={game} />
+      </div>
 
       <AudioStatus />
 
@@ -72,6 +56,7 @@ export default function MainPage() {
             {shot && <ShotChip thumb={thumb} />}
             <TextField
               label={shot ? t("shotMsg") : t("ask")}
+              disabled={busy}
               value={text}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
@@ -80,7 +65,9 @@ export default function MainPage() {
         )}
         <GButton rec={recording} disabled={busy} onClick={() => void toggleAudio()}>{t(recording ? "stop" : "audio")}</GButton>
         <GButton ok={shot} disabled={busy || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
-        <GButton on disabled={busy || (!text.trim() && !recording && !audio && !shot)} onClick={() => void send()}>{t("send")}</GButton>
+        {busy
+          ? <GButton rec icon={<FaStop />} onClick={() => void stopAsk()}>{t("stop")}</GButton>
+          : <GButton on disabled={!text.trim() && !recording && !audio && !shot} onClick={() => void send()}>{t("send")}</GButton>}
         <GButton disabled={!text.trim()} onClick={google}>{t("google")}</GButton>
       </Focusable>
       <Signature />

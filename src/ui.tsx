@@ -1,9 +1,9 @@
-import { DialogButton, Focusable } from "@decky/ui";
+import { DialogButton, Focusable, ModalRoot, showModal } from "@decky/ui";
 import { FaCamera } from "react-icons/fa";
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "./i18n";
 import { CSS_ALL } from "./styles";
-import { removeShot } from "./useChat";
+import { fullOf, removeShot } from "./useChat";
 
 interface BtnProps {
   children: ReactNode;
@@ -56,6 +56,26 @@ export function ShotChip({ thumb }: { thumb: string }) {
     <Focusable className="px-chip px-focusable" onActivate={drop} onClick={drop} aria-label={t("remove")}>
       {thumb ? <img src={thumb} alt="" /> : <FaCamera />}
       <b>×</b>
+    </Focusable>
+  );
+}
+
+function ImageModal({ src, closeModal }: { src: string; closeModal?: () => void }) {
+  return (
+    <ModalRoot closeModal={closeModal} onCancel={closeModal}>
+      <Focusable onActivate={closeModal} onClick={closeModal}>
+        <img src={src} alt="" style={{ display: "block", width: "100%", maxHeight: "75vh", objectFit: "contain", borderRadius: 8 }} />
+      </Focusable>
+    </ModalRoot>
+  );
+}
+
+/** Foto enviada no chat; tocar (ou A) abre a imagem maior. */
+export function MsgThumb({ thumb }: { thumb: string }) {
+  const open = () => showModal(<ImageModal src={fullOf(thumb)} />);
+  return (
+    <Focusable className="px-msg-thumb-btn px-focusable" onActivate={open} onClick={open}>
+      <img className="px-msg-thumb" src={thumb} alt="" />
     </Focusable>
   );
 }

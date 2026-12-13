@@ -1,7 +1,7 @@
 import { useQuickAccessVisible } from "@decky/api";
 import { Focusable, Navigation, TextField } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
-import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaTrash } from "react-icons/fa";
+import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaStop, FaTrash } from "react-icons/fa";
 import AudioStatus from "./AudioStatus";
 import Waveform from "./Waveform";
 import ChatList from "./ChatList";
@@ -11,7 +11,7 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
 import { GButton, ShotChip } from "./ui";
-import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, toggleAudio, toggleShot, useChat } from "./useChat";
+import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, stopAsk, toggleAudio, toggleShot, useChat } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
 
@@ -69,6 +69,7 @@ export default function QamPanel() {
             {shot && <ShotChip thumb={thumb} />}
             <TextField
               {...({ placeholder: t(shot ? "shotMsg" : "msg") } as any)}
+              disabled={!!pending}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
@@ -80,7 +81,9 @@ export default function QamPanel() {
           </div>
         )}
         <Focusable className="px-btnrow g3" {...horizontal}>
-          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
+          {pending
+            ? <GButton icon={<FaStop />} rec onClick={() => void stopAsk()}>{t("stop")}</GButton>
+            : <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>}
           <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
           <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
             {t(recording ? "stop" : "audio")}
