@@ -3,6 +3,7 @@ import base64
 import importlib
 import json
 import os
+import socket
 import ssl
 import sys
 import time
@@ -91,15 +92,23 @@ def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str,
     raise ValueError("sem resposta")
 
 
+def _timed_out(err: BaseException) -> bool:
+    reason = getattr(err, "reason", err)
+    return isinstance(reason, (TimeoutError, socket.timeout))
+
+
 def call_retry(*args: Any) -> Dict[str, Any]:
-    """Uma nova tentativa nos erros temporários 500/503 do Google."""
+    """Uma nova tentativa nos erros temporários: 500/503 do Google ou falha de rede rápida (não timeout)."""
     try:
         return call_gemini(*args)
     except urllib.error.HTTPError as err:
         if err.code not in (500, 503):
             raise
-        time.sleep(1.5)
-        return call_gemini(*args)
+    except (urllib.error.URLError, ConnectionError, ssl.SSLError) as err:
+        if _timed_out(err):
+            raise
+    time.sleep(2)
+    return call_gemini(*args)
 
 
 class Plugin:
@@ -278,9 +287,12 @@ class Plugin:
             decky.logger.warning(f"Gemini HTTP {err.code}")
             codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
             return {"error": codes.get(err.code, "ERR"), "code": err.code}
-        except (urllib.error.URLError, TimeoutError, OSError) as err:
+        except (urllib.error.URLError, OSError) as err:
             decky.logger.warning(f"Gemini rede: {err}")
-            return {"error": "NET"}
+            if _timed_out(err):
+                return {"error": "TIMEOUT"}
+            net = isinstance(err, (urllib.error.URLError, ConnectionError, ssl.SSLError, socket.gaierror))
+            return {"error": "NET" if net else "LOCAL"}
         except ValueError:
             return {"error": "ERR"}
         if gen != GEN["n"]:
