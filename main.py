@@ -5,6 +5,7 @@ import json
 import os
 import ssl
 import sys
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List
@@ -88,6 +89,17 @@ def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str,
                 raise
             FAST["on"] = False  # o modelo não aceita; tenta sem e lembra
     raise ValueError("sem resposta")
+
+
+def call_retry(*args: Any) -> Dict[str, Any]:
+    """Uma nova tentativa nos erros temporários 500/503 do Google."""
+    try:
+        return call_gemini(*args)
+    except urllib.error.HTTPError as err:
+        if err.code not in (500, 503):
+            raise
+        time.sleep(1.5)
+        return call_gemini(*args)
 
 
 class Plugin:
@@ -222,7 +234,7 @@ class Plugin:
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
-                  spoiler: bool = False) -> Dict[str, Any]:
+                  spoiler: bool = False, extra: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
@@ -235,6 +247,8 @@ class Plugin:
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
         if clip:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
+        if extra:
+            parts.insert(0, {"text": extra[:1500]})
         if spoiler:
             parts.insert(0, {"text": "[Spoiler-free mode: do not reveal story, plot twists or unexplored content; give only gradual hints.]"})
         if game:
@@ -252,18 +266,18 @@ class Plugin:
             args = (cfg["key"], cfg.get("model", DEFAULT_MODEL), contents)
             search = cfg.get("search", False)
             try:
-                reply = await asyncio.to_thread(call_gemini, *args, search)
+                reply = await asyncio.to_thread(call_retry, *args, search)
             except urllib.error.HTTPError as err:
                 if not (search and err.code in (403, 429)):
                     raise
                 # Busca fora do plano: responde sem ela, avisa e desliga.
-                reply = await asyncio.to_thread(call_gemini, *args, False)
+                reply = await asyncio.to_thread(call_retry, *args, False)
                 reply["notice"] = "SEARCH"
                 await self.set_search(False)
         except urllib.error.HTTPError as err:
             decky.logger.warning(f"Gemini HTTP {err.code}")
             codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
-            return {"error": codes.get(err.code, "ERR")}
+            return {"error": codes.get(err.code, "ERR"), "code": err.code}
         except (urllib.error.URLError, TimeoutError, OSError) as err:
             decky.logger.warning(f"Gemini rede: {err}")
             return {"error": "NET"}
