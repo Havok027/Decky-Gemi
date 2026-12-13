@@ -2,7 +2,7 @@ import { FileSelectionType, openFilePicker, toaster } from "@decky/api";
 import { DropdownItem, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { FaCog, FaSearch } from "react-icons/fa";
-import { clearHistory, getState, importKey, setKey, setModel, setSearch } from "./api";
+import { clearHistory, getState, importKey, setKey, setModel, setSearch, testKey } from "./api";
 import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
@@ -13,13 +13,20 @@ const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
 const KEY_URL = "https://aistudio.google.com/apikey";
 const toast = (key: string) => toaster.toast({ title: t("app"), body: t(key) });
 
+/** Testa a conexão e avisa o resultado; devolve o código para o status na tela. */
+const check = async () => {
+  toast("testing");
+  const code = await testKey().catch(() => "ERR");
+  toast(code || "connected");
+  return code;
+};
+
 function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: () => void }) {
   const [value, setValue] = useState("");
   const save = async () => {
     if (!(await setKey(value))) return toast("BAD_KEY");
-    toast("keyok");
-    onSaved();
     closeModal?.();
+    onSaved();
   };
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
@@ -39,7 +46,8 @@ function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: (
 export default function QamPanel() {
   const [open, setOpen] = useState(false);
   const [hasKey, setHasKey] = useState(false);
-  const [search, setSearchOn] = useState(true);
+  const [search, setSearchOn] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
   const [model, setModelName] = useState(MODELS[0]);
 
   const load = () =>
@@ -50,6 +58,9 @@ export default function QamPanel() {
     });
   useEffect(load, []);
 
+  const test = async () => setStatus(await check());
+  const saved = () => { load(); void test(); };
+
   const pickIni = async () => {
     let path: string;
     try {
@@ -58,8 +69,8 @@ export default function QamPanel() {
     } catch {
       return; // seletor fechado pelo usuário
     }
-    toast((await importKey(path)) ? "keyok" : "BAD_KEY");
-    load();
+    if (!(await importKey(path))) return toast("BAD_KEY");
+    saved();
   };
 
   const row = (label: string, onClick: () => void) => (
@@ -85,8 +96,14 @@ export default function QamPanel() {
                 <div className="px-hint">{t("keyhint")}</div>
               </PanelSectionRow>
             )}
-            {row(`${t("apikey")}${hasKey ? " ✓" : ""}`, () => showModal(<KeyModal onSaved={load} />))}
+            {row(`${t("apikey")}${hasKey ? " ✓" : ""}`, () => showModal(<KeyModal onSaved={saved} />))}
             {row(t("key"), () => void pickIni())}
+            {row(t("test"), () => void test())}
+            {status !== null && (
+              <PanelSectionRow>
+                <div className="px-hint">{t(status || "connected")}</div>
+              </PanelSectionRow>
+            )}
             {row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
             <PanelSectionRow>
               <DropdownItem
@@ -94,7 +111,7 @@ export default function QamPanel() {
                 layout="below"
                 rgOptions={MODELS.map((m) => ({ data: m, label: m }))}
                 selectedOption={model}
-                onChange={(o) => { setModelName(o.data); void setModel(o.data); }}
+                onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
               />
             </PanelSectionRow>
             {row(t("clear"), () => void clearHistory().then(() => toast("cleared")))}

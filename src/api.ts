@@ -8,3 +8,4 @@ export const clearHistory = callable<[], void>("clear_history");
 export const ask = callable<[question: string], { text?: string; sources?: Source[]; error?: string }>("ask");
 export const setKey = callable<[key: string], boolean>("set_key");
 export const setModel = callable<[model: string], void>("set_model");
+export const testKey = callable<[], string>("test_key");
