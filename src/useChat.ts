@@ -3,7 +3,7 @@ import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { ask, cancelAsk, clearHistory, getDevice, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
 import { t } from "./i18n";
-import type { Msg } from "./types";
+import type { Answers, Msg } from "./types";
 
 const SPOILER_KEY = "decky-gemi-nospoil";
 function loadSpoiler(): boolean {
@@ -18,7 +18,8 @@ const update = (patch: Partial<typeof state>) => {
   subscribers.forEach((notify) => notify());
 };
 
-export const notify = (key: string) => toaster.toast({ title: t("app"), body: t(key) });
+export const notify = (key: string, code?: number) =>
+  toaster.toast({ title: t("app"), body: t(key) + (key === "ERR" && code ? ` (${code})` : "") });
 export const runningGame = (): string => Router.MainRunningApp?.display_name ?? "";
 export const setDraft = (draft: string) => update({ draft });
 let poller: ReturnType<typeof setInterval> | undefined;
@@ -39,13 +40,13 @@ export const loadChat = async () => {
   return saved;
 };
 
-/** Imagens maiores só na memória (miniatura -> JPEG), para abrir a foto do chat. Máx. 6. */
+/** Imagens maiores só na memória (miniatura -> JPEG), para abrir a foto do chat. Máx. 8. */
 const fulls = new Map<string, string>();
 export const fullOf = (thumb: string): string => fulls.get(thumb) ?? thumb;
 const remember = (thumb: string, photo: string) => {
   if (!thumb || !photo) return;
   fulls.set(thumb, `data:image/jpeg;base64,${photo}`);
-  while (fulls.size > 6) fulls.delete(fulls.keys().next().value as string);
+  while (fulls.size > 8) fulls.delete(fulls.keys().next().value as string);
 };
 
 let switching = false;
@@ -104,7 +105,7 @@ const makeImages = async (): Promise<{ thumb: string; photo: string }> => {
       canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
       return canvas.toDataURL("image/jpeg", quality);
     };
-    return { thumb: scale(192, 0.6), photo: scale(1024, 0.7).split(",")[1] ?? "" };
+    return { thumb: scale(192, 0.6), photo: scale(1280, 0.8).split(",")[1] ?? "" };
   } catch {
     return { thumb: "", photo: "" }; // sem miniatura/JPEG: o backend usa o PNG
   }
@@ -164,9 +165,9 @@ export const listen = async (key: number) => {
   if (!ok) notify("PLAY");
 };
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string }
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string }
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string }
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string }
 
 let run = 0;
 let undo: (() => void) | null = null;
@@ -189,10 +190,10 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler);
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "");
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
-      if (r.error !== "CANCELLED") notify(r.error);
+      if (r.error !== "CANCELLED") notify(r.error, r.code);
       restore();
       return;
     }
@@ -242,11 +243,28 @@ export const quickAsk = async (question: string, withShot = true) => {
 
 let device = "";
 
-/** Pergunta as melhores configurações do jogo aberto para este aparelho. */
-export const askSettings = async () => {
-  if (state.pending || state.shooting || state.recording) return;
+/** Nome do aparelho (lido uma vez do sistema). */
+export const deviceName = async (): Promise<string> => {
   if (!device) device = (await getDevice().catch(() => "")) || "Steam Deck";
-  await quickAsk(t("q5ask", { game: state.game, device }), false);
+  return device;
+};
+
+const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
+
+/** Envia o questionário: o chat mostra uma linha curta; o Gemini recebe o contexto completo. */
+export const askSettings = async (a: Answers) => {
+  if (state.pending || state.shooting || state.recording) return;
+  const dev = await deviceName();
+  const game = state.game;
+  const line = `⚙️ ${t("q5ask", { game, device: dev })} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}`;
+  const base = a.fg ? Math.round(a.fps / 2) : a.fps;
+  const extra = `[Settings request. Game: ${game}. Device: ${dev}. Game render resolution: ${a.res}. Target FPS: ${a.fps}. `
+    + (a.fg
+      ? `Frame generation: YES, so tell the user to lock the game at ${base} fps base (frame generation brings it to ${a.fps}); if the base is below 30 fps, warn it is not recommended. `
+      : "Frame generation: no. ")
+    + `FSR 4 mod: ${a.fsr ? "yes, the user has it enabled" : "no"}. Priority: ${PRIO[a.prio]}. `
+    + "Recommend in-game graphics settings and the FPS limit, and ALWAYS state a suggested TDP in watts. Keep it short.]";
+  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra }, true);
 };
 
 export const clearChat = async () => {

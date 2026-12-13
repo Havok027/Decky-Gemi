@@ -2,7 +2,8 @@ import { Focusable } from "@decky/ui";
 import { FaGamepad } from "react-icons/fa";
 import { t } from "./i18n";
 import { GButton } from "./ui";
-import { askSettings, quickAsk, toggleSpoiler, useChat } from "./useChat";
+import { openQuestionnaire } from "./Questionnaire";
+import { quickAsk, toggleSpoiler, useChat } from "./useChat";
 
 const ITEMS: Array<[string, string]> = [["💡", "1"], ["🧭", "2"], ["⚔️", "3"], ["🎯", "4"], ["⚙️", "5"]];
 
@@ -13,7 +14,7 @@ export default function Shortcuts({ game, disabled }: { game: string; disabled?:
     <Focusable className="px-quick">
       <div className="px-quick-title"><FaGamepad /><span>{t("detected", { game })}</span></div>
       {ITEMS.map(([icon, n]) => (
-        <GButton key={n} wide disabled={disabled} onClick={() => void (n === "5" ? askSettings() : quickAsk(t(`q${n}`)))}>
+        <GButton key={n} wide disabled={disabled} onClick={() => void (n === "5" ? openQuestionnaire() : quickAsk(t(`q${n}`)))}>
           <span className="px-q">
             <b className="px-q-t">{icon} {t(`q${n}`)}</b>
             <small className="px-sub">{t(`d${n}`)}</small>

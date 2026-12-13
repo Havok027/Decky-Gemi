@@ -76,7 +76,7 @@ export const CSS_ALL = `
 .px-chat .px-controls .px-own { margin: 0 !important; font-size: 13px; }
 .px-chat .px-bubble .px-own { margin: 6px 0 0 !important; height: auto !important; font-size: 12px; }
 .px-input { position: relative; }
-.px-input input { padding-right: 62px !important; }
+.px-input input { padding-right: 14px !important; }
 .px-input-icons { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 12px; opacity: .8; }
 
 /* ---- visual neutro SteamOS ---- */
@@ -145,6 +145,9 @@ export const CSS_ALL = `
 .px-full .px-quick { max-width: 560px; }
 .px-full .px-input > div:not(.px-chip) { flex: 1 1 auto; min-width: 0; }
 .px-full .px-input input { width: 100%; box-sizing: border-box; }
+
+.px-qz-row { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.px-qz-row .px-btnrow { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

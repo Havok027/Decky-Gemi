@@ -1,8 +1,0 @@
-export const ROUTE = "/decky-gemi/main";
-
-export interface Source { title: string; url: string }
-export interface Msg { role: "user" | "model"; text: string; sources?: Source[]; clip?: number; thumb?: string }
-
-/** Respostas do questionário de configurações. */
-export interface Answers { res: "720p" | "800p" | "1200p"; fps: 30 | 40 | 60; fg: boolean; fsr: boolean; prio: "bat" | "bal" | "perf" }
-export const DEFAULT_ANSWERS: Answers = { res: "1200p", fps: 60, fg: true, fsr: true, prio: "perf" };

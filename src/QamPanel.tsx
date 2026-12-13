@@ -74,10 +74,6 @@ export default function QamPanel() {
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
             />
-            <span className="px-input-icons">
-              <FaMicrophone onClick={() => void toggleAudio()} />
-              <FaPaperPlane onClick={() => void sendChat()} />
-            </span>
           </div>
         )}
         <Focusable className="px-btnrow g3" {...horizontal}>
