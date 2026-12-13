@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import os
 import ssl
@@ -7,6 +8,8 @@ import urllib.request
 from typing import Any, Dict, List
 
 import decky  # type: ignore
+
+from audio import Recorder
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
@@ -59,6 +62,21 @@ def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str,
 
 
 class Plugin:
+    _recorder = Recorder()
+
+    async def start_audio(self) -> str:
+        return await self._recorder.start()
+
+    async def stop_audio(self) -> float:
+        seconds = await self._recorder.stop()
+        if seconds < 0.5:
+            await self._recorder.cancel()
+            return 0
+        return seconds
+
+    async def cancel_audio(self) -> None:
+        await self._recorder.cancel()
+
     def _path(self, base: str, name: str) -> str:
         os.makedirs(base, exist_ok=True)
         return os.path.join(base, name)
@@ -136,14 +154,17 @@ class Plugin:
     async def clear_history(self) -> None:
         self._save(self._hist(), [])
 
-    async def ask(self, question: str, game: str = "") -> Dict[str, Any]:
+    async def ask(self, question: str, game: str = "", audio: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
         history = self._load(self._hist(), [])
         contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
                     for m in history[-10:]]
-        parts = [{"text": question}]
+        clip = self._recorder.wav() if audio and self._recorder.pcm else b""
+        parts = [{"text": question or "Answer what is asked in the attached audio."}]
+        if clip:
+            parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
         if game:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
         contents.append({"role": "user", "parts": parts})
@@ -170,6 +191,9 @@ class Plugin:
             return {"error": "ERR"}
         if not reply["text"]:
             return {"error": "EMPTY"}
+        if clip:
+            await self._recorder.cancel()
+            question = f"🎤 {question}".strip()
         history += [{"role": "user", "text": question}, {"role": "model", **reply}]
         self._save(self._hist(), history[-40:])
         return reply
@@ -178,4 +202,5 @@ class Plugin:
         decky.logger.info("Decky-Gemi iniciado")
 
     async def _unload(self):
+        await self._recorder.cancel()
         decky.logger.info("Decky-Gemi encerrado")
