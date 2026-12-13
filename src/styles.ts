@@ -170,5 +170,14 @@ export const CSS_ALL = `
 .px-chat .px-controls { flex: none; }
 .px-chat .px-sign { flex: none; padding: 4px 0 2px; }
 
+/* ---- 0.1.19: chat ocupa quase tudo; base compacta e fixa ---- */
+.px-qam.px-chat { --px-h: 32px; gap: 4px; }
+.px-chat .px-controls { gap: 4px; }
+.px-chat .px-composer { padding: 6px; gap: 4px; }
+.px-glass-scope .px-composer .px-input input { height: 36px !important; }
+.px-chat .px-controls .px-own { height: 32px !important; min-height: 0 !important; }
+.px-glass-scope .px-head .DialogButton.px-own { height: 36px !important; }
+.px-chat .px-sign { font-size: 10px; padding: 2px 0 0; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

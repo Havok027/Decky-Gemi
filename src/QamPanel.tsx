@@ -38,17 +38,22 @@ export default function QamPanel() {
   useEffect(() => {
     if (!visible) return;
     void loadChat().catch(() => notify("ERR"));
-    // Ocupa o que sobra do QAM; a janela certa é a do próprio elemento.
+    // Ocupa todo o QAM: o chat cresce e a base fica colada embaixo. A janela certa é a do próprio elemento.
     const measure = () => {
       const el = root.current;
-      const view = el?.ownerDocument.defaultView;
-      if (!el || !view) return;
-      const free = view.innerHeight - el.getBoundingClientRect().top - 44; // rodapé do Steam
-      setHeight(Math.max(360, Math.floor(free)));
+      const win = el?.ownerDocument.defaultView;
+      if (!el || !win) return;
+      const free = win.innerHeight - el.getBoundingClientRect().top - 44; // rodapé do Steam
+      setHeight(Math.max(320, Math.floor(free)));
     };
-    const timer = setTimeout(measure, 350); // espera a animação de abertura
-    return () => clearTimeout(timer);
-  }, [visible]);
+    const timers = [350, 900].map((ms) => setTimeout(measure, ms)); // depois da animação de abertura
+    const win = root.current?.ownerDocument.defaultView;
+    win?.addEventListener("resize", measure);
+    return () => {
+      timers.forEach(clearTimeout);
+      win?.removeEventListener("resize", measure);
+    };
+  }, [visible, view]);
 
   const showQuick = !!game && useGame;
 
