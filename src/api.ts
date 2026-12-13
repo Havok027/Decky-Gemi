@@ -1,7 +1,7 @@
 import { callable } from "@decky/api";
 import type { Msg, Source } from "./types";
 
-export const getState = callable<[], { has_key: boolean; search: boolean; model: string; history: Msg[] }>("get_state");
+export const getState = callable<[], { has_key: boolean; search: boolean; model: string; style: string; history: Msg[] }>("get_state");
 export const setSearch = callable<[on: boolean], void>("set_search");
 export const importKey = callable<[path: string], boolean>("import_key");
 export const clearHistory = callable<[], void>("clear_history");
@@ -18,3 +18,4 @@ export const playAudio = callable<[key: number], boolean>("play_audio");
 export const shotPreview = callable<[], string>("shot_preview");
 export const cancelAsk = callable<[], void>("cancel_ask");
 export const getDevice = callable<[], string>("get_device");
+export const setStyle = callable<[string], void>("set_style");

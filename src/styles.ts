@@ -159,5 +159,16 @@ export const CSS_ALL = `
 .px-glass-scope .px-composer .px-input input { background: transparent !important; border-color: transparent !important; }
 .px-composer .px-btnrow { margin: 0; }
 
+/* ---- 0.1.18: cabeçalho de 3 colunas, rolagem só no chat, configurações separadas ---- */
+.px-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; flex: none; }
+.px-head-mid { display: flex; justify-content: center; min-width: 0; }
+.px-head .px-badge-row { padding: 0; }
+.px-glass-scope .px-head .DialogButton.px-own { width: 44px !important; min-width: 0 !important; padding: 0 !important;
+  margin: 0 !important; justify-content: center !important; }
+.px-settings-view { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0; }
+.px-settings-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.px-chat .px-controls { flex: none; }
+.px-chat .px-sign { flex: none; padding: 4px 0 2px; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

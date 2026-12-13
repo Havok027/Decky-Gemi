@@ -6,7 +6,7 @@ import { CSS_ALL } from "./styles";
 import { fullOf, removeShot } from "./useChat";
 
 interface BtnProps {
-  children: ReactNode;
+  children?: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   on?: boolean;

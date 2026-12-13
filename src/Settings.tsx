@@ -1,7 +1,7 @@
 import { FileSelectionType, openFilePicker } from "@decky/api";
-import { DropdownItem, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
+import { DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { importKey, setKey, setModel, setSearch, testKey } from "./api";
+import { importKey, setKey, setModel, setSearch, setStyle, testKey } from "./api";
 import { t } from "./i18n";
 import { GButton, Skin } from "./ui";
 import { loadChat, notify as toast } from "./useChat";
@@ -46,12 +46,14 @@ export default function Settings() {
   const [search, setSearchOn] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [model, setModelName] = useState(MODELS[0]);
+  const [style, setStyleName] = useState("normal");
 
   const load = () =>
     void loadChat().then((s) => {
       setHasKey(s.has_key);
       setSearchOn(s.search);
       setModelName(s.model);
+      setStyleName(s.style || "normal");
     });
   useEffect(load, []);
 
@@ -79,6 +81,18 @@ export default function Settings() {
   return (
     <div className="px-settings">
     <PanelSection>
+      <PanelSectionRow>
+        <div style={{ width: "100%" }}>
+          <div className="px-label">{t("style")}</div>
+          <Focusable className="px-btnrow g3" {...({ "flow-children": "horizontal" } as any)}>
+            {([["short", "styleShort"], ["normal", "styleNormal"], ["long", "styleLong"]] as const).map(([v, key]) => (
+              <GButton key={v} on={style === v} onClick={() => { setStyleName(v); void setStyle(v); }}>
+                {style === v ? "● " : ""}{t(key)}
+              </GButton>
+            ))}
+          </Focusable>
+        </div>
+      </PanelSectionRow>
       {!hasKey && (
         <PanelSectionRow>
           <div className="px-hint">{t("keyhint")}</div>
