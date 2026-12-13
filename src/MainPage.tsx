@@ -1,15 +1,16 @@
 import { Focusable, Navigation, TextField } from "@decky/ui";
 import { useEffect } from "react";
+import AudioStatus from "./AudioStatus";
 import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { GButton } from "./ui";
-import { loadChat, notify, runningGame, sendChat, setDraft, toggleGame, useChat } from "./useChat";
+import { loadChat, notify, runningGame, sendChat, setDraft, stopIfRecording, toggleAudio, toggleGame, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
 export default function MainPage() {
-  const { messages, pending, draft: text, useGame } = useChat();
+  const { messages, pending, draft: text, useGame, recording, audio } = useChat();
   const busy = !!pending;
   const running = runningGame();
   const game = useGame ? running : "";
@@ -20,6 +21,8 @@ export default function MainPage() {
       .then((s) => { if (!s.has_key) notify("NO_KEY"); })
       .catch(() => notify("ERR"));
   }, []);
+
+  useEffect(() => () => void stopIfRecording(), []);
 
   const google = () => {
     const query = [game, text.trim()].filter(Boolean).join(" ");
@@ -57,6 +60,8 @@ export default function MainPage() {
         {busy && <div className="px-hint">{t("wait")}</div>}
       </Focusable>
 
+      <AudioStatus />
+
       <Focusable className="px-row" style={{ flexWrap: "nowrap", paddingBottom: 18 }} {...row}>
         <div style={{ flex: 1 }}>
           <TextField
@@ -66,7 +71,8 @@ export default function MainPage() {
             onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
           />
         </div>
-        <GButton on disabled={busy || !text.trim()} onClick={() => void send()}>{t("send")}</GButton>
+        <GButton on={recording} disabled={busy} onClick={() => void toggleAudio()}>{t(recording ? "stop" : "audio")}</GButton>
+        <GButton on disabled={busy || (!text.trim() && !recording && !audio)} onClick={() => void send()}>{t("send")}</GButton>
         <GButton disabled={!text.trim()} onClick={google}>{t("google")}</GButton>
       </Focusable>
       <Signature />

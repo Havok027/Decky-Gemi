@@ -1,7 +1,8 @@
 import { useQuickAccessVisible } from "@decky/api";
 import { Focusable, Navigation, TextField } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
-import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaTrash } from "react-icons/fa";
+import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaStop, FaTrash } from "react-icons/fa";
+import AudioStatus from "./AudioStatus";
 import ChatList from "./ChatList";
 import { t } from "./i18n";
 import Settings from "./Settings";
@@ -9,19 +10,26 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
 import { GButton } from "./ui";
-import { clearChat, loadChat, notify, sendChat, setDraft, useChat } from "./useChat";
+import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, toggleAudio, useChat } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
-// Áudio e Print ainda não têm função no plugin: só avisam.
+// Print ainda não tem função no plugin: só avisa.
 const soon = () => void notify("soon");
 
 export default function QamPanel() {
-  const { messages, pending, draft } = useChat();
+  const { messages, pending, draft, recording, audio } = useChat();
   const [open, setOpen] = useState(false);
   const [height, setHeight] = useState(520);
   const root = useRef<HTMLDivElement>(null);
   const visible = useQuickAccessVisible();
-  const canSend = !pending && !!draft.trim();
+  const canSend = !pending && (!!draft.trim() || recording || audio > 0);
+
+  // Fechar o menu ou sair da tela nunca deixa o microfone aberto.
+  useEffect(() => {
+    if (!recording) return;
+    if (!visible) void cancelAudio();
+  }, [visible, recording]);
+  useEffect(() => () => void stopIfRecording(), []);
 
   useEffect(() => {
     if (!visible) return;
@@ -44,6 +52,7 @@ export default function QamPanel() {
       {open ? <div className="px-list"><Settings /></div> : <ChatList messages={messages} pending={pending} />}
 
       <Focusable className="px-controls">
+        <AudioStatus />
         <div className="px-input">
           <TextField
             {...({ placeholder: t("msg") } as any)}
@@ -52,7 +61,7 @@ export default function QamPanel() {
             onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
           />
           <span className="px-input-icons">
-            <FaMicrophone onClick={soon} />
+            <FaMicrophone onClick={() => void toggleAudio()} />
             <FaPaperPlane onClick={() => void sendChat()} />
           </span>
         </div>
@@ -62,7 +71,14 @@ export default function QamPanel() {
           <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
         </Focusable>
         <Focusable className="px-btnrow g3" {...horizontal}>
-          <GButton icon={<FaMicrophone />} onClick={soon}>{t("audio")}</GButton>
+          <GButton
+            icon={recording ? <FaStop /> : <FaMicrophone />}
+            style={recording ? { boxShadow: "0 0 0 2px #ff5a6e" } : undefined}
+            disabled={!!pending}
+            onClick={() => void toggleAudio()}
+          >
+            {t(recording ? "stop" : "audio")}
+          </GButton>
           <GButton icon={<FaCamera />} onClick={soon}>{t("print")}</GButton>
           <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
         </Focusable>

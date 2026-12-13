@@ -79,5 +79,11 @@ export const CSS_ALL = `
 .px-input input { padding-right: 62px !important; }
 .px-input-icons { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 12px; opacity: .8; }
 
+/* ---- gravação ---- */
+.px-wave { display: flex; align-items: center; gap: 8px; height: 34px; flex: none; padding: 0 10px; border-radius: 14px;
+  background: rgba(255,90,110,.16); border: 1px solid rgba(255,90,110,.7); font-size: 12px; white-space: nowrap; }
+.px-wave span { flex: 1; min-width: 0; height: 24px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+.px-wave i { flex: 1; height: 100%; border-radius: 2px; background: #ff8b9a; transform: scaleY(.1); transition: transform 60ms linear; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;
