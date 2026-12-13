@@ -1,5 +1,5 @@
 import { toaster } from "@decky/api";
-import { Focusable, Navigation, TextField } from "@decky/ui";
+import { Focusable, Navigation, Router, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { ask, getState } from "./api";
 import { t } from "./i18n";
@@ -15,6 +15,9 @@ export default function MainPage() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [useGame, setUseGame] = useState(true);
+  const running: string = Router.MainRunningApp?.display_name ?? "";
+  const game = useGame ? running : "";
 
   useEffect(() => {
     getState()
@@ -30,7 +33,7 @@ export default function MainPage() {
     if (!question || busy) return;
     setBusy(true);
     try {
-      const r = await ask(question);
+      const r = await ask(question, game);
       if (r.error) {
         toast(t(r.error));
       } else {
@@ -44,12 +47,22 @@ export default function MainPage() {
     }
   };
 
+  const google = () => {
+    const query = [game, text.trim()].filter(Boolean).join(" ");
+    Navigation.NavigateToExternalWeb(`https://www.google.com/search?q=${encodeURIComponent(query)}`);
+  };
+
   return (
     <Focusable className="px-full px-glass-scope" onCancel={() => Navigation.NavigateBack()}>
       <style>{CSS_ALL}</style>
-      <div className="px-row">
+      <Focusable className="px-row" {...row}>
         <b className="px-title">{t("app")}</b>
-      </div>
+        {!!running && (
+          <GButton on={useGame} onClick={() => setUseGame(!useGame)}>
+            {t("game")}: {useGame ? running : t("off")}
+          </GButton>
+        )}
+      </Focusable>
 
       <Focusable style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: 4 }}>
         {!messages.length && <div className="px-hint">{t("empty")}</div>}
@@ -80,6 +93,7 @@ export default function MainPage() {
           />
         </div>
         <GButton on disabled={busy || !text.trim()} onClick={() => void send()}>{t("send")}</GButton>
+        <GButton disabled={!text.trim()} onClick={google}>{t("google")}</GButton>
       </Focusable>
       <Signature />
     </Focusable>
