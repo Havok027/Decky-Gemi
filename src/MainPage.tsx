@@ -5,13 +5,14 @@ import Waveform from "./Waveform";
 import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
-import { GButton } from "./ui";
+import Shortcuts from "./Shortcuts";
+import { GButton, ShotChip } from "./ui";
 import { listen, loadChat, notify, runningGame, sendChat, setDraft, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
 export default function MainPage() {
-  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting } = useChat();
+  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting, thumb } = useChat();
   const busy = !!pending;
   const running = runningGame();
   const game = useGame ? running : "";
@@ -43,10 +44,11 @@ export default function MainPage() {
       </Focusable>
 
       <Focusable style={{ flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, padding: 4 }}>
-        {!messages.length && <div className="px-hint">{t("empty")}</div>}
+        {!messages.length && !busy && (game ? <Shortcuts game={game} /> : <div className="px-hint">{t("empty")}</div>)}
         {messages.map((m, i) => (
           <Focusable key={i} className="px-panel px-focusable" style={{ flexShrink: 0 }} onActivate={() => {}}>
             <div className="px-label">{m.role === "user" ? t("you") : "Gemini"}</div>
+            {!!m.thumb && <img className="px-msg-thumb" src={m.thumb} alt="" />}
             <div style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{m.text}</div>
             {!!m.clip && <GButton onClick={() => void listen(m.clip!)}>▶ {t("listen")}</GButton>}
             {!!m.sources?.length && (
@@ -66,9 +68,10 @@ export default function MainPage() {
 
       <Focusable className="px-row" style={{ flexWrap: "nowrap", paddingBottom: 18 }} {...row}>
         {recording ? <div style={{ flex: 1, minWidth: 0 }}><Waveform /></div> : (
-          <div style={{ flex: 1 }}>
+          <div className="px-input" style={{ flex: 1, display: "flex", alignItems: "center", gap: 8 }}>
+            {shot && <ShotChip thumb={thumb} />}
             <TextField
-              label={t("ask")}
+              label={shot ? t("shotMsg") : t("ask")}
               value={text}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
@@ -76,7 +79,7 @@ export default function MainPage() {
           </div>
         )}
         <GButton rec={recording} disabled={busy} onClick={() => void toggleAudio()}>{t(recording ? "stop" : "audio")}</GButton>
-        <GButton on={shot} disabled={busy || shooting} onClick={() => void toggleShot()}>{t("print")}{shot ? " ✓" : ""}</GButton>
+        <GButton ok={shot} disabled={busy || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
         <GButton on disabled={busy || (!text.trim() && !recording && !audio && !shot)} onClick={() => void send()}>{t("send")}</GButton>
         <GButton disabled={!text.trim()} onClick={google}>{t("google")}</GButton>
       </Focusable>

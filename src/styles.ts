@@ -107,5 +107,30 @@ export const CSS_ALL = `
 .px-chat .px-controls .px-settings { padding-top: 4px; }
 .px-chat .px-controls .px-settings .px-own { margin: 5px 0 !important; }
 
+/* ---- 0.1.11: campo escuro, Print verde, miniatura e atalhos de jogo ---- */
+.px-glass-scope .px-input input { background: #1f252f !important; border: 1px solid rgba(255,255,255,.18) !important;
+  border-radius: 22px !important; color: #f1f5f9 !important; height: 40px; box-sizing: border-box; }
+.px-glass-scope .px-input input::placeholder { color: #aab4c3 !important; opacity: 1; }
+.px-glass-scope .px-input input:focus { border-color: #fff !important; }
+.px-input.px-has-shot input { padding-left: 64px !important; }
+.px-chip { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); z-index: 2; width: 48px; height: 30px;
+  border-radius: 6px; background: #2b3340; border: 1px solid rgba(255,255,255,.25); display: flex; align-items: center; justify-content: center; }
+.px-chip img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
+.px-chip b { position: absolute; top: -7px; left: -7px; width: 16px; height: 16px; border-radius: 50%; background: #fff; color: #111;
+  font-size: 13px; line-height: 16px; text-align: center; }
+.px-full .px-chip { position: relative; left: auto; top: auto; transform: none; flex: none; }
+.px-glass-scope .DialogButton.px-ok { background: #22b455 !important; border-color: #4ade80 !important; color: #fff !important;
+  box-shadow: 0 0 10px rgba(34,197,94,.45) !important; }
+.px-glass-scope .DialogButton.px-own.px-ok.gpfocus, .px-glass-scope .DialogButton.px-own.px-ok:focus-visible {
+  background: #22b455 !important; box-shadow: 0 0 0 2px #fff, 0 0 10px rgba(34,197,94,.45) !important; }
+.px-msg-thumb { display: block; width: 96px; max-width: 100%; border-radius: 8px; margin-bottom: 6px; border: 1px solid rgba(255,255,255,.2); }
+.px-quick { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.12); }
+.px-quick-title { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: .85; padding: 0 2px 2px; min-width: 0; }
+.px-quick-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.px-glass-scope .px-quick .DialogButton.px-own { height: auto !important; min-height: 34px !important; margin: 0 !important;
+  padding: 6px 10px !important; justify-content: flex-start !important; text-align: left; white-space: normal !important; font-size: 13px; }
+.px-sub { display: block; font-size: 11px; opacity: .7; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

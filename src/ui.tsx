@@ -1,6 +1,9 @@
-import { DialogButton } from "@decky/ui";
+import { DialogButton, Focusable } from "@decky/ui";
+import { FaCamera } from "react-icons/fa";
 import type { CSSProperties, ReactNode } from "react";
+import { t } from "./i18n";
 import { CSS_ALL } from "./styles";
+import { removeShot } from "./useChat";
 
 interface BtnProps {
   children: ReactNode;
@@ -15,13 +18,15 @@ interface BtnProps {
   icon?: ReactNode;
   /** Gravação em andamento: destaque vermelho. */
   rec?: boolean;
+  /** Destaque verde (Print ativado manualmente). */
+  ok?: boolean;
 }
 
 /** Botão padrão (vidro + foco luminoso). Use no lugar do ButtonItem, que não recebe o estilo de foco. */
-export function GButton({ children, onClick, disabled, on, autoFocus, style, label, wide, icon, rec }: BtnProps) {
+export function GButton({ children, onClick, disabled, on, autoFocus, style, label, wide, icon, rec, ok }: BtnProps) {
   return (
     <DialogButton
-      className={`px-own px-glow${wide ? " px-opt" : ""}${on ? " px-on" : ""}${rec ? " px-rec" : ""}`}
+      className={`px-own px-glow${wide ? " px-opt" : ""}${on ? " px-on" : ""}${rec ? " px-rec" : ""}${ok ? " px-ok" : ""}`}
       {...(autoFocus ? ({ autoFocus: true } as any) : {})}
       disabled={disabled}
       aria-label={label}
@@ -41,5 +46,16 @@ export function Skin({ children }: { children: ReactNode }) {
       <style>{CSS_ALL}</style>
       {children}
     </div>
+  );
+}
+
+/** Indicador de print anexado: miniatura (ou câmera) com × para remover. */
+export function ShotChip({ thumb }: { thumb: string }) {
+  const drop = () => void removeShot();
+  return (
+    <Focusable className="px-chip px-focusable" onActivate={drop} onClick={drop} aria-label={t("remove")}>
+      {thumb ? <img src={thumb} alt="" /> : <FaCamera />}
+      <b>×</b>
+    </Focusable>
   );
 }

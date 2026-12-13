@@ -10,13 +10,13 @@ import Settings from "./Settings";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
-import { GButton } from "./ui";
+import { GButton, ShotChip } from "./ui";
 import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, toggleAudio, toggleShot, useChat } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
 
 export default function QamPanel() {
-  const { messages, pending, draft, recording, audio, shot, shooting } = useChat();
+  const { messages, pending, draft, recording, audio, shot, shooting, thumb, pendingThumb, game, useGame } = useChat();
   const [open, setOpen] = useState(false);
   const [height, setHeight] = useState(520);
   const root = useRef<HTMLDivElement>(null);
@@ -59,15 +59,16 @@ export default function QamPanel() {
     <div ref={root} className="px-glass-scope px-qam px-chat" style={open ? { overflow: "visible" } : { height }}>
       <style>{CSS_ALL}</style>
       <div ref={chat} className="px-chatbox" style={open ? { height: frozen, flex: "none" } : undefined}>
-        <ChatList messages={messages} pending={pending} />
+        <ChatList messages={messages} pending={pending} pendingThumb={pendingThumb} game={useGame ? game : ""} />
       </div>
 
       <Focusable className="px-controls">
         <AudioStatus />
         {recording ? <Waveform /> : (
-          <div className="px-input">
+          <div className={`px-input${shot ? " px-has-shot" : ""}`}>
+            {shot && <ShotChip thumb={thumb} />}
             <TextField
-              {...({ placeholder: t("msg") } as any)}
+              {...({ placeholder: t(shot ? "shotMsg" : "msg") } as any)}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
@@ -78,20 +79,18 @@ export default function QamPanel() {
             </span>
           </div>
         )}
+        <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
+        <Focusable className="px-btnrow g2" {...horizontal}>
+          <GButton icon={<FaCog />} on={open} onClick={toggleSettings}>{t("settings")} {open ? "▴" : "▾"}</GButton>
+          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
+        </Focusable>
         <Focusable className="px-btnrow g3" {...horizontal}>
-          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
-          <GButton icon={<FaCamera />} on={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>
-            {t("print")}{shot ? " ✓" : ""}
-          </GButton>
           <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
             {t(recording ? "stop" : "audio")}
           </GButton>
+          <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
+          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
         </Focusable>
-        <Focusable className="px-btnrow g2" {...horizontal}>
-          <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
-          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
-        </Focusable>
-        <GButton icon={<FaCog />} on={open} onClick={toggleSettings}>{t("settings")} {open ? "▲" : "▼"}</GButton>
         {open && <div ref={panel}><Settings /></div>}
       </Focusable>
       <Signature className="px-sign" />
