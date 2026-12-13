@@ -1,6 +1,5 @@
-# Decky-Gemi 0.1.18
+# Decky-Gemi 0.1.19
 
-- Cabeçalho fixo de 3 colunas no menu rápido: abrir página (ícone), jogo ativo ao centro e Configurações (ícone).
-- Configurações numa seção separada dentro do menu rápido, com volta pelo botão ou pelo B.
-- Novo estilo de resposta: Curta, Normal (padrão) ou Detalhada, aplicado automaticamente em todas as perguntas.
-- Só o chat rola; a base fica fixa com ⚡ Atalhos de jogo, Limpar e o campo com Áudio, Print e Enviar.
+- O menu rápido ocupa todo o espaço disponível: a base com os botões fica fixa embaixo e só o chat rola, bem maior.
+- Base mais compacta (campo, botões e rodapé menores) para dar mais espaço às mensagens.
+- A altura é recalculada ao abrir, ao trocar de tela e ao redimensionar.
