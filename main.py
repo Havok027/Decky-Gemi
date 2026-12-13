@@ -28,6 +28,14 @@ def optional(module: str, name: str) -> Any:
         return None
 
 DEFAULT_MODEL = "gemini-3.8-flash"
+# Ordem de troca automática: melhores para jogos primeiro (visão + resposta rápida), depois leves, depois antigos.
+MODELS = [
+    ("gemini-3.8-flash", "best"), ("gemini-3.7-flash", "best"), ("gemini-3.6-flash", "best"), ("gemini-3.5-flash", "best"),
+    ("gemini-3.5-flash-lite", "fast"), ("gemini-3.1-flash-lite", "fast"),
+    ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
+]
+MODEL_IDS = [m for m, _ in MODELS]
+DEAD: Dict[str, float] = {}  # só na memória: modelo -> até quando fica fora da fila (zera ao reiniciar)
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 SYSTEM = ("You are a concise research assistant on a Steam Deck. Answer in the user's "
           "language, in short plain text without Markdown. Say when you are unsure.")
@@ -96,6 +104,53 @@ def call_gemini(key: str, model: str, contents: list, search: bool, tokens: int 
                 raise
             FAST["on"] = False  # o modelo não aceita; tenta sem e lembra
     raise ValueError("sem resposta")
+
+
+def _body(err: urllib.error.HTTPError) -> str:
+    """Corpo do erro HTTP (lido uma vez e guardado)."""
+    if not hasattr(err, "body_text"):
+        try:
+            err.body_text = err.read().decode("utf-8", "ignore")  # type: ignore[attr-defined]
+        except Exception:
+            err.body_text = ""  # type: ignore[attr-defined]
+    return err.body_text  # type: ignore[attr-defined]
+
+
+def pacific_midnight(now: float) -> float:
+    """Próxima meia-noite do Pacífico, quando a cota diária do Google zera."""
+    try:
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        local = datetime.fromtimestamp(now, ZoneInfo("America/Los_Angeles"))
+        return (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    except Exception:
+        return ((now + 8 * 3600) // 86400 + 1) * 86400 - 8 * 3600
+
+
+def dead_until(body: str, now: float) -> float:
+    low = body.lower()
+    if "perday" in low or "per day" in low or "limit: 0" in low:
+        return pacific_midnight(now)
+    if "perminute" in low or "per minute" in low:
+        return now + 65
+    return now + 600
+
+
+def start_model(cfg: Dict[str, Any]) -> str:
+    """Modelo escolhido primeiro; se estiver sem cota, o próximo da fila que ainda funciona."""
+    pref = cfg.get("model", DEFAULT_MODEL)
+    if not cfg.get("autoswitch", True):
+        return pref
+    now = time.time()
+    for m in [pref] + [x for x in MODEL_IDS if x != pref]:
+        if DEAD.get(m, 0) <= now:
+            return m
+    return pref
+
+
+def next_model(current: str) -> str:
+    now = time.time()
+    return next((m for m in MODEL_IDS if m != current and DEAD.get(m, 0) <= now), "")
 
 
 def _timed_out(err: BaseException) -> bool:
@@ -194,6 +249,7 @@ class Plugin:
         cfg = self._load(self._cfg(), {})
         return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", False),
                 "model": cfg.get("model", DEFAULT_MODEL), "style": cfg.get("style", "normal"),
+                "models": [{"id": m, "group": g} for m, g in MODELS], "autoswitch": cfg.get("autoswitch", True),
                 "history": self._load(self._hist(), [])}
 
     async def set_style(self, style: str) -> None:
@@ -224,6 +280,12 @@ class Plugin:
     async def set_model(self, model: str) -> None:
         cfg = self._load(self._cfg(), {})
         cfg["model"] = model
+        DEAD.pop(model, None)  # escolha manual: testa de novo
+        self._save(self._cfg(), cfg)
+
+    async def set_autoswitch(self, on: bool) -> None:
+        cfg = self._load(self._cfg(), {})
+        cfg["autoswitch"] = bool(on)
         self._save(self._cfg(), cfg)
 
     def _store(self, key: str, model: str = "") -> bool:
@@ -264,7 +326,7 @@ class Plugin:
         gen = GEN["n"]
         history = self._load(self._hist(), [])
         contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
-                    for m in history[-10:]]
+                    for m in [x for x in history if x["role"] != "system"][-10:]]
         clip = self._recorder.wav() if audio and self._recorder and self._recorder.pcm else b""
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
         if clip:
@@ -287,18 +349,37 @@ class Plugin:
             else:
                 image = None
         contents.append({"role": "user", "parts": parts})
-        try:
-            args = (cfg["key"], cfg.get("model", DEFAULT_MODEL), contents)
-            search = cfg.get("search", False)
+        search = cfg.get("search", False)
+        first = model = start_model(cfg)
+        auto = cfg.get("autoswitch", True)
+
+        async def attempt(name: str) -> Dict[str, Any]:
+            args = (cfg["key"], name, contents)
             try:
-                reply = await asyncio.to_thread(call_retry, *args, search, tokens)
+                return await asyncio.to_thread(call_retry, *args, search, tokens)
             except urllib.error.HTTPError as err:
-                if not (search and err.code in (403, 429)):
+                if not (search and err.code in (403, 429)) or "search" not in _body(err).lower():
                     raise
                 # Busca fora do plano: responde sem ela, avisa e desliga.
                 reply = await asyncio.to_thread(call_retry, *args, False, tokens)
                 reply["notice"] = "SEARCH"
                 await self.set_search(False)
+                return reply
+
+        try:
+            while True:
+                try:
+                    reply = await attempt(model)
+                    break
+                except urllib.error.HTTPError as err:
+                    if err.code not in (404, 429):
+                        raise
+                    DEAD[model] = dead_until(_body(err), time.time()) if err.code == 429 else float("inf")
+                    nxt = next_model(model) if auto else ""
+                    decky.logger.warning(f"Gemini {model}: HTTP {err.code}; próximo: {nxt or 'nenhum'}")
+                    if not nxt:
+                        return {"error": "QUOTA" if err.code == 429 else "MODEL", "model": model, "code": err.code}
+                    model = nxt
         except urllib.error.HTTPError as err:
             decky.logger.warning(f"Gemini HTTP {err.code}")
             codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
@@ -315,6 +396,9 @@ class Plugin:
             return {"error": "CANCELLED"}  # o usuário parou: nada é salvo nem apagado
         if not reply["text"]:
             return {"error": "EMPTY"}
+        switched = {"from": first, "to": model} if model != first else None
+        if switched:
+            reply["switched"] = switched
         sent = {}
         if clip:
             sent["clip"] = reply["clip"] = self._recorder.keep(clip)
@@ -326,6 +410,7 @@ class Plugin:
             if thumb.startswith("data:image/jpeg;base64,") and len(thumb) <= 40_000:
                 sent["thumb"] = thumb
         history += [{"role": "user", "text": question, **sent},
+                    *([{"role": "system", "text": "", "sys": switched}] if switched else []),
                     {"role": "model", **{k: v for k, v in reply.items() if k != "clip"}}]
         self._save(self._hist(), history[-40:])
         return reply
