@@ -1,8 +1,9 @@
 import { useQuickAccessVisible } from "@decky/api";
 import { Focusable, Navigation, TextField } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
-import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaStop, FaTrash } from "react-icons/fa";
+import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaTrash } from "react-icons/fa";
 import AudioStatus from "./AudioStatus";
+import Waveform from "./Waveform";
 import ChatList from "./ChatList";
 import { t } from "./i18n";
 import Settings from "./Settings";
@@ -10,19 +11,17 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
 import { GButton } from "./ui";
-import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, toggleAudio, useChat } from "./useChat";
+import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, toggleAudio, toggleShot, useChat } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
-// Print ainda não tem função no plugin: só avisa.
-const soon = () => void notify("soon");
 
 export default function QamPanel() {
-  const { messages, pending, draft, recording, audio } = useChat();
+  const { messages, pending, draft, recording, audio, shot, shooting } = useChat();
   const [open, setOpen] = useState(false);
   const [height, setHeight] = useState(520);
   const root = useRef<HTMLDivElement>(null);
   const visible = useQuickAccessVisible();
-  const canSend = !pending && (!!draft.trim() || recording || audio > 0);
+  const canSend = !pending && (!!draft.trim() || recording || audio > 0 || shot);
 
   // Fechar o menu ou sair da tela nunca deixa o microfone aberto.
   useEffect(() => {
@@ -53,33 +52,32 @@ export default function QamPanel() {
 
       <Focusable className="px-controls">
         <AudioStatus />
-        <div className="px-input">
-          <TextField
-            {...({ placeholder: t("msg") } as any)}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
-          />
-          <span className="px-input-icons">
-            <FaMicrophone onClick={() => void toggleAudio()} />
-            <FaPaperPlane onClick={() => void sendChat()} />
-          </span>
-        </div>
+        {recording ? <Waveform /> : (
+          <div className="px-input">
+            <TextField
+              {...({ placeholder: t("msg") } as any)}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
+            />
+            <span className="px-input-icons">
+              <FaMicrophone onClick={() => void toggleAudio()} />
+              <FaPaperPlane onClick={() => void sendChat()} />
+            </span>
+          </div>
+        )}
         <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
         <Focusable style={{ display: "grid", gridTemplateColumns: "minmax(0,5fr) minmax(0,3fr)", gap: 6 }} {...horizontal}>
           <GButton icon={<FaCog />} on={open} onClick={() => setOpen(!open)}>{t("settings")} {open ? "▲" : "▼"}</GButton>
           <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
         </Focusable>
         <Focusable className="px-btnrow g3" {...horizontal}>
-          <GButton
-            icon={recording ? <FaStop /> : <FaMicrophone />}
-            style={recording ? { boxShadow: "0 0 0 2px #ff5a6e" } : undefined}
-            disabled={!!pending}
-            onClick={() => void toggleAudio()}
-          >
+          <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
             {t(recording ? "stop" : "audio")}
           </GButton>
-          <GButton icon={<FaCamera />} onClick={soon}>{t("print")}</GButton>
+          <GButton icon={<FaCamera />} on={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>
+            {t("print")}{shot ? " ✓" : ""}
+          </GButton>
           <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
         </Focusable>
       </Focusable>

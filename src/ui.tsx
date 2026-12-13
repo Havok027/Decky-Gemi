@@ -1,7 +1,6 @@
 import { DialogButton } from "@decky/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { CSS_ALL } from "./styles";
-import { BTN, BTN_ON } from "./theme";
 
 interface BtnProps {
   children: ReactNode;
@@ -14,17 +13,19 @@ interface BtnProps {
   /** Texto longo: altura livre, alinhado à esquerda e com quebra de linha. */
   wide?: boolean;
   icon?: ReactNode;
+  /** Gravação em andamento: destaque vermelho. */
+  rec?: boolean;
 }
 
 /** Botão padrão (vidro + foco luminoso). Use no lugar do ButtonItem, que não recebe o estilo de foco. */
-export function GButton({ children, onClick, disabled, on, autoFocus, style, label, wide, icon }: BtnProps) {
+export function GButton({ children, onClick, disabled, on, autoFocus, style, label, wide, icon, rec }: BtnProps) {
   return (
     <DialogButton
-      className={`px-own px-glow${wide ? " px-opt" : ""}${on ? " px-on" : ""}`}
+      className={`px-own px-glow${wide ? " px-opt" : ""}${on ? " px-on" : ""}${rec ? " px-rec" : ""}`}
       {...(autoFocus ? ({ autoFocus: true } as any) : {})}
       disabled={disabled}
       aria-label={label}
-      style={{ ...(on ? BTN_ON : BTN), opacity: disabled ? 0.5 : 1, ...style }}
+      style={{ opacity: disabled ? 0.5 : 1, ...style }}
       onClick={onClick}
     >
       {icon}

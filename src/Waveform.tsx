@@ -1,8 +1,11 @@
 import { addEventListener, removeEventListener } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
+import { FaTrash } from "react-icons/fa";
 import { t } from "./i18n";
+import { GButton } from "./ui";
+import { cancelAudio } from "./useChat";
 
-const BARS = 24;
+const BARS = 9;
 
 /** Onda que segue o volume captado. Mexe direto no DOM para não re-renderizar o chat. */
 export default function Waveform() {
@@ -53,8 +56,11 @@ export default function Waveform() {
 
   return (
     <div ref={root} className="px-wave" role="status">
-      <b>● {t("recording")} 0:{String(seconds).padStart(2, "0")}</b>
+      <em />
+      <b>{t("recording")}… 0:{String(seconds).padStart(2, "0")}</b>
       <span>{Array.from({ length: BARS }, (_, i) => <i key={i} />)}</span>
+      <small>{t("speak")}</small>
+      <GButton label={t("remove")} onClick={() => void cancelAudio()}><FaTrash /></GButton>
     </div>
   );
 }

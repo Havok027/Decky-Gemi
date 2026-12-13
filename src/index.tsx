@@ -6,6 +6,8 @@ import QamPanel from "./QamPanel";
 import { t } from "./i18n";
 import { ROUTE } from "./types";
 
+import { disposeChat } from "./useChat";
+
 export default definePlugin(() => {
   routerHook.addRoute(ROUTE, () => <MainPage />, { exact: true });
   return {
@@ -14,6 +16,7 @@ export default definePlugin(() => {
     content: <QamPanel />,
     icon: <FaSearch />,
     onDismount() {
+      disposeChat();
       routerHook.removeRoute(ROUTE);
     },
   };

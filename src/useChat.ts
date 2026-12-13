@@ -1,12 +1,12 @@
-import { addEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, clearHistory, dropAudio, getState, startAudio, stopAudio } from "./api";
+import { ask, clearHistory, discardShot, dropAudio, getState, startAudio, stopAudio, takeShot } from "./api";
 import { t } from "./i18n";
 import type { Msg } from "./types";
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0 };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -62,24 +62,54 @@ export const stopIfRecording = async () => {
   if (state.recording) await cancelAudio();
 };
 
+/** Tira o print ou remove o que está anexado. */
+export const toggleShot = async () => {
+  if (state.shooting || state.pending) return;
+  update({ shooting: true });
+  try {
+    if (state.shot) {
+      await discardShot();
+      update({ shot: false });
+    } else {
+      const ok = await takeShot();
+      update({ shot: ok });
+      if (!ok) notify("SHOT");
+    }
+  } catch {
+    notify("SHOT");
+  } finally {
+    update({ shooting: false });
+  }
+};
+
 // O backend avisa com -1 quando a gravação chega ao limite.
-addEventListener("gemi_audio_level", (level: number) => {
+const onLimit = (level: number) => {
   if (level < 0 && state.recording) void toggleAudio();
-});
+};
+addEventListener("gemi_audio_level", onLimit);
+
+/** Chamado quando o plugin é descarregado. */
+export const disposeChat = () => {
+  removeEventListener("gemi_audio_level", onLimit);
+  void dropAudio().catch(() => {});
+  void discardShot().catch(() => {});
+};
 
 export const sendChat = async () => {
   if (state.recording) await toggleAudio();
   const question = state.draft.trim();
   const audio = state.audio > 0;
-  if ((!question && !audio) || state.pending) return;
-  update({ pending: question || "🎤" });
+  const shot = state.shot;
+  if ((!question && !audio && !shot) || state.pending || state.shooting) return;
+  update({ pending: question || (audio ? "🎤" : "📷") });
   try {
-    const r = await ask(question, state.useGame ? runningGame() : "", audio);
+    const r = await ask(question, state.useGame ? runningGame() : "", audio, shot);
     if (r.error) return void notify(r.error);
     update({
-      messages: [...state.messages, { role: "user", text: audio ? `🎤 ${question}`.trim() : question }, { role: "model", text: r.text ?? "", sources: r.sources }],
+      messages: [...state.messages, { role: "user", text: `${shot ? "📷 " : ""}${audio ? "🎤 " : ""}${question}`.trim() }, { role: "model", text: r.text ?? "", sources: r.sources }],
       draft: "",
       audio: 0,
+      shot: false,
     });
     if (r.notice) notify(r.notice);
   } catch {
@@ -92,7 +122,9 @@ export const sendChat = async () => {
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory();
-  update({ messages: [] });
+  await discardShot();
+  await dropAudio();
+  update({ messages: [], audio: 0, shot: false, recording: false });
 };
 
 export function useChat() {
