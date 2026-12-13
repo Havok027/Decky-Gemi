@@ -11,7 +11,7 @@ from typing import Optional
 
 import decky  # type: ignore
 
-from media import session_env
+from session import session_env
 
 RATE = 16000
 SECOND = RATE * 2

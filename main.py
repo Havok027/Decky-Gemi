@@ -1,16 +1,29 @@
 import asyncio
 import base64
+import importlib
 import json
 import os
 import ssl
+import sys
 import urllib.error
 import urllib.request
 from typing import Any, Dict, List
 
 import decky  # type: ignore
 
-from audio import Recorder
-from media import Screenshot
+# O Decky carrega o main.py sem incluir a pasta do plugin no sys.path.
+PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+if PLUGIN_DIR not in sys.path:
+    sys.path.insert(0, PLUGIN_DIR)
+
+
+def optional(module: str, name: str) -> Any:
+    """Recurso isolado: se falhar ao carregar, o chat continua funcionando."""
+    try:
+        return getattr(importlib.import_module(module), name)()
+    except Exception as err:  # qualquer falha só desativa o recurso
+        decky.logger.error(f"Módulo {module} indisponível: {err}")
+        return None
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
@@ -63,20 +76,25 @@ def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str,
 
 
 class Plugin:
-    _recorder = Recorder()
-    _shot = Screenshot()
+    _recorder = optional("audio", "Recorder")
+    _shot = optional("media", "Screenshot")
 
     async def take_shot(self) -> bool:
-        return await self._shot.take()
+        return await self._shot.take() if self._shot else False
 
     async def discard_shot(self) -> None:
-        self._shot.discard()
+        if self._shot:
+            self._shot.discard()
 
     async def start_audio(self) -> str:
+        if not self._recorder:
+            return "MIC|módulo de áudio indisponível"
         return await self._recorder.start()
 
     async def stop_audio(self) -> float:
         """Segundos gravados; 0 se curto demais, -1 se só houve silêncio."""
+        if not self._recorder:
+            return 0
         seconds = await self._recorder.stop()
         if seconds >= 0.5 and self._recorder.silent:
             await self._recorder.cancel()
@@ -87,7 +105,8 @@ class Plugin:
         return seconds
 
     async def cancel_audio(self) -> None:
-        await self._recorder.cancel()
+        if self._recorder:
+            await self._recorder.cancel()
 
     def _path(self, base: str, name: str) -> str:
         os.makedirs(base, exist_ok=True)
@@ -173,13 +192,13 @@ class Plugin:
         history = self._load(self._hist(), [])
         contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
                     for m in history[-10:]]
-        clip = self._recorder.wav() if audio and self._recorder.pcm else b""
+        clip = self._recorder.wav() if audio and self._recorder and self._recorder.pcm else b""
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
         if clip:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
         if game:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
-        image = self._shot.path if shot and self._shot.path.is_file() else None
+        image = self._shot.path if shot and self._shot and self._shot.path.is_file() else None
         if image:
             parts.append({"inlineData": {"mimeType": "image/png",
                                          "data": base64.b64encode(image.read_bytes()).decode()}})
@@ -218,10 +237,11 @@ class Plugin:
         return reply
 
     async def _main(self):
-        self._shot.discard()  # sobra de uma sessão anterior
+        if self._shot:
+            self._shot.discard()  # sobra de uma sessão anterior
         decky.logger.info("Decky-Gemi iniciado")
 
     async def _unload(self):
-        await self._recorder.cancel()
-        self._shot.discard()
+        await self.cancel_audio()
+        await self.discard_shot()
         decky.logger.info("Decky-Gemi encerrado")

@@ -1,5 +1,6 @@
-# Decky-Gemi 0.1.8
+# Decky-Gemi 0.1.9
 
-- Botões reorganizados em três linhas, com Configurações no fim e a lista abrindo abaixo dele.
-- Captura de áudio passa a usar primeiro o pw-record.
-- Mensagens de erro do microfone mais detalhadas.
+- Corrigido: chat e áudio paravam porque o backend não carregava.
+- Chat, áudio e print isolados: falha em um não derruba os outros.
+- Chave salva aparece como ********.
+- Espaçamento entre os botões de Configurações.
