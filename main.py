@@ -104,6 +104,13 @@ class Plugin:
             return 0
         return seconds
 
+    async def play_audio(self, key: int) -> bool:
+        try:
+            return await self._recorder.play(key) if self._recorder else False
+        except OSError as err:
+            decky.logger.warning(f"Reprodução: {err}")
+            return False
+
     async def cancel_audio(self) -> None:
         if self._recorder:
             await self._recorder.cancel()
@@ -183,6 +190,8 @@ class Plugin:
         return ""
 
     async def clear_history(self) -> None:
+        if self._recorder:
+            self._recorder.clips.clear()
         self._save(self._hist(), [])
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False) -> Dict[str, Any]:
@@ -226,13 +235,16 @@ class Plugin:
             return {"error": "ERR"}
         if not reply["text"]:
             return {"error": "EMPTY"}
+        sent = {}
         if clip:
+            sent["clip"] = reply["clip"] = self._recorder.keep(clip)
             await self._recorder.cancel()
             question = f"🎤 {question}".strip()
         if image:
             self._shot.discard()
             question = f"📷 {question}".strip()
-        history += [{"role": "user", "text": question}, {"role": "model", **reply}]
+        history += [{"role": "user", "text": question, **sent},
+                    {"role": "model", **{k: v for k, v in reply.items() if k != "clip"}}]
         self._save(self._hist(), history[-40:])
         return reply
 

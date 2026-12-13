@@ -4,6 +4,7 @@ import math
 import os
 import shutil
 import signal
+import time
 import wave
 from array import array
 from pathlib import Path
@@ -37,6 +38,9 @@ def temp_file() -> Path:
     return Path(decky.DECKY_PLUGIN_RUNTIME_DIR) / "voice.wav"
 
 
+PLAYERS = ("pw-play", "paplay")
+
+
 class Recorder:
     """Guarda o som na memória; o arquivo do pw-record é apagado ao parar."""
 
@@ -46,6 +50,39 @@ class Recorder:
         self.task: Optional[asyncio.Task] = None
         self.to_file = False
         self.offset = 0
+        self.clips: dict = {}  # últimos áudios enviados, só na memória
+
+    def keep(self, clip: bytes) -> int:
+        key = int(time.time() * 1000)
+        self.clips[key] = clip
+        while len(self.clips) > 5:
+            del self.clips[next(iter(self.clips))]
+        return key
+
+    async def play(self, key: int) -> bool:
+        """Toca um áudio enviado; key 0 toca a gravação ainda anexada."""
+        clip = self.clips.get(key) if key else (self.wav() if self.pcm else None)
+        if not clip:
+            return False
+        path = temp_file().with_name("play.wav")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(clip)
+        try:
+            for name in PLAYERS:
+                if not shutil.which(name):
+                    continue
+                proc = await asyncio.create_subprocess_exec(
+                    name, str(path), env=session_env(),
+                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                try:
+                    if await asyncio.wait_for(proc.wait(), 35) == 0:
+                        return True
+                except asyncio.TimeoutError:
+                    proc.kill()
+                    await proc.wait()
+            return False
+        finally:
+            path.unlink(missing_ok=True)
 
     async def _next(self) -> bytes:
         """Próximo trecho de som; vazio quando o processo termina."""
