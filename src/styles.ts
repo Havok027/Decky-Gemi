@@ -61,5 +61,23 @@ export const CSS_ALL = `
 .px-sign-fixed { position: fixed; left: 0; right: 0; bottom: 6px; text-align: center; opacity: .3; font-size: 11px;
   letter-spacing: 1px; pointer-events: none; z-index: 1; }
 
+/* ---- chat no menu rápido ---- */
+.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 10px; box-sizing: border-box; overflow: hidden; }
+.px-list { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; padding: 4px 4px 4px 2px; }
+.px-list::-webkit-scrollbar { display: block; width: 6px; }
+.px-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.4); border-radius: 3px; }
+.px-msg { display: flex; align-items: flex-start; gap: 6px; }
+.px-msg.user { justify-content: flex-end; }
+.px-bot { flex: none; margin-top: 8px; opacity: .8; }
+.px-bubble { max-width: 88%; min-width: 0; padding: 8px 10px; border-radius: 14px; font-size: 13px; line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere; background: rgba(124,92,255,.28); border: 1px solid var(--px-line); }
+.px-msg.user .px-bubble { background: linear-gradient(135deg, #4b6bff, #6a55e8); }
+.px-controls { display: flex; flex-direction: column; gap: 6px; }
+.px-chat .px-controls .px-own { margin: 0 !important; font-size: 13px; }
+.px-chat .px-bubble .px-own { margin: 6px 0 0 !important; height: auto !important; font-size: 12px; }
+.px-input { position: relative; }
+.px-input input { padding-right: 62px !important; }
+.px-input-icons { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 12px; opacity: .8; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

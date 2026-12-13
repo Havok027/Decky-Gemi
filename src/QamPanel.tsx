@@ -1,123 +1,72 @@
-import { FileSelectionType, openFilePicker, toaster } from "@decky/api";
-import { DropdownItem, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
-import { useEffect, useState } from "react";
-import { FaCog, FaSearch } from "react-icons/fa";
-import { clearHistory, getState, importKey, setKey, setModel, setSearch, testKey } from "./api";
+import { useQuickAccessVisible } from "@decky/api";
+import { Focusable, Navigation, TextField } from "@decky/ui";
+import { useEffect, useRef, useState } from "react";
+import { FaCamera, FaCog, FaMicrophone, FaPaperPlane, FaSearch, FaTrash } from "react-icons/fa";
+import ChatList from "./ChatList";
 import { t } from "./i18n";
+import Settings from "./Settings";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
-import { GButton, Skin } from "./ui";
+import { GButton } from "./ui";
+import { clearChat, loadChat, notify, sendChat, setDraft, useChat } from "./useChat";
 
-const MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
-const KEY_URL = "https://aistudio.google.com/apikey";
-const toast = (key: string) => toaster.toast({ title: t("app"), body: t(key) });
-
-/** Testa a conexão e avisa o resultado; devolve o código para o status na tela. */
-const check = async () => {
-  toast("testing");
-  const code = await testKey().catch(() => "ERR");
-  toast(code || "connected");
-  return code;
-};
-
-function KeyModal({ closeModal, onSaved }: { closeModal?: () => void; onSaved: () => void }) {
-  const [value, setValue] = useState("");
-  const save = async () => {
-    if (!(await setKey(value))) return toast("BAD_KEY");
-    closeModal?.();
-    onSaved();
-  };
-  return (
-    <ModalRoot closeModal={closeModal} onCancel={closeModal}>
-      <Skin>
-        <div style={{ whiteSpace: "pre-line", fontSize: 13, opacity: 0.85 }}>{t("help")}</div>
-        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL); }}>{t("getkey")}</GButton>
-        <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value)} />
-        <div className="px-modal-actions">
-          <GButton disabled={!value.trim()} onClick={() => void save()}>{t("save")}</GButton>
-          <GButton onClick={() => closeModal?.()}>{t("close")}</GButton>
-        </div>
-      </Skin>
-    </ModalRoot>
-  );
-}
+const horizontal = { "flow-children": "horizontal" } as any;
+// Áudio e Print ainda não têm função no plugin: só avisam.
+const soon = () => void notify("soon");
 
 export default function QamPanel() {
+  const { messages, pending, draft } = useChat();
   const [open, setOpen] = useState(false);
-  const [hasKey, setHasKey] = useState(false);
-  const [search, setSearchOn] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const [model, setModelName] = useState(MODELS[0]);
+  const [height, setHeight] = useState(520);
+  const root = useRef<HTMLDivElement>(null);
+  const visible = useQuickAccessVisible();
+  const canSend = !pending && !!draft.trim();
 
-  const load = () =>
-    void getState().then((s) => {
-      setHasKey(s.has_key);
-      setSearchOn(s.search);
-      setModelName(s.model);
-    });
-  useEffect(load, []);
-
-  const test = async () => setStatus(await check());
-  const saved = () => { load(); void test(); };
-
-  const pickIni = async () => {
-    let path: string;
-    try {
-      const file = await openFilePicker(FileSelectionType.FILE, "/home/deck/Downloads", true, false, undefined, ["ini"], false, false);
-      path = file.realpath || file.path;
-    } catch {
-      return; // seletor fechado pelo usuário
-    }
-    if (!(await importKey(path))) return toast("BAD_KEY");
-    saved();
-  };
-
-  const row = (label: string, onClick: () => void) => (
-    <PanelSectionRow>
-      <GButton onClick={onClick}>{label}</GButton>
-    </PanelSectionRow>
-  );
+  useEffect(() => {
+    if (!visible) return;
+    void loadChat().catch(() => notify("ERR"));
+    // Ocupa o que sobra do QAM; a janela certa é a do próprio elemento.
+    const measure = () => {
+      const el = root.current;
+      const view = el?.ownerDocument.defaultView;
+      if (!el || !view) return;
+      const free = view.innerHeight - el.getBoundingClientRect().top - 44; // rodapé do Steam
+      setHeight(Math.max(360, Math.floor(free)));
+    };
+    const timer = setTimeout(measure, 350); // espera a animação de abertura
+    return () => clearTimeout(timer);
+  }, [visible]);
 
   return (
-    <div className="px-glass-scope px-qam">
+    <div ref={root} className="px-glass-scope px-qam px-chat" style={{ height }}>
       <style>{CSS_ALL}</style>
-      <PanelSection>
-        <PanelSectionRow>
-          <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
-        </PanelSectionRow>
-        <PanelSectionRow>
+      {open ? <div className="px-list"><Settings /></div> : <ChatList messages={messages} pending={pending} />}
+
+      <Focusable className="px-controls">
+        <div className="px-input">
+          <TextField
+            {...({ placeholder: t("msg") } as any)}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") void sendChat(); }}
+          />
+          <span className="px-input-icons">
+            <FaMicrophone onClick={soon} />
+            <FaPaperPlane onClick={() => void sendChat()} />
+          </span>
+        </div>
+        <GButton icon={<FaSearch />} onClick={() => Navigation.Navigate(ROUTE)}>{t("open")}</GButton>
+        <Focusable style={{ display: "grid", gridTemplateColumns: "minmax(0,5fr) minmax(0,3fr)", gap: 6 }} {...horizontal}>
           <GButton icon={<FaCog />} on={open} onClick={() => setOpen(!open)}>{t("settings")} {open ? "▲" : "▼"}</GButton>
-        </PanelSectionRow>
-        {open && (
-          <>
-            {!hasKey && (
-              <PanelSectionRow>
-                <div className="px-hint">{t("keyhint")}</div>
-              </PanelSectionRow>
-            )}
-            {row(`${t("apikey")}${hasKey ? " ✓" : ""}`, () => showModal(<KeyModal onSaved={saved} />))}
-            {row(t("key"), () => void pickIni())}
-            {row(t("test"), () => void test())}
-            {status !== null && (
-              <PanelSectionRow>
-                <div className="px-hint">{t(status || "connected")}</div>
-              </PanelSectionRow>
-            )}
-            {row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
-            <PanelSectionRow>
-              <DropdownItem
-                label={t("model")}
-                layout="below"
-                rgOptions={MODELS.map((m) => ({ data: m, label: m }))}
-                selectedOption={model}
-                onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
-              />
-            </PanelSectionRow>
-            {row(t("clear"), () => void clearHistory().then(() => toast("cleared")))}
-          </>
-        )}
-      </PanelSection>
+          <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
+        </Focusable>
+        <Focusable className="px-btnrow g3" {...horizontal}>
+          <GButton icon={<FaMicrophone />} onClick={soon}>{t("audio")}</GButton>
+          <GButton icon={<FaCamera />} onClick={soon}>{t("print")}</GButton>
+          <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>
+        </Focusable>
+      </Focusable>
       <Signature className="px-sign" />
     </div>
   );

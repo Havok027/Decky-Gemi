@@ -1,51 +1,25 @@
-import { toaster } from "@decky/api";
-import { Focusable, Navigation, Router, TextField } from "@decky/ui";
-import { useEffect, useState } from "react";
-import { ask, getState } from "./api";
+import { Focusable, Navigation, TextField } from "@decky/ui";
+import { useEffect } from "react";
 import { t } from "./i18n";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
-import type { Msg } from "./types";
 import { GButton } from "./ui";
+import { loadChat, notify, runningGame, sendChat, setDraft, toggleGame, useChat } from "./useChat";
 
-const toast = (body: string) => toaster.toast({ title: t("app"), body });
 const row = { "flow-children": "horizontal" } as any;
 
 export default function MainPage() {
-  const [messages, setMessages] = useState<Msg[]>([]);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [useGame, setUseGame] = useState(true);
-  const running: string = Router.MainRunningApp?.display_name ?? "";
+  const { messages, pending, draft: text, useGame } = useChat();
+  const busy = !!pending;
+  const running = runningGame();
   const game = useGame ? running : "";
+  const send = () => sendChat();
 
   useEffect(() => {
-    getState()
-      .then((s) => {
-        setMessages(s.history);
-        if (!s.has_key) toast(t("NO_KEY"));
-      })
-      .catch(() => toast(t("ERR")));
+    loadChat()
+      .then((s) => { if (!s.has_key) notify("NO_KEY"); })
+      .catch(() => notify("ERR"));
   }, []);
-
-  const send = async () => {
-    const question = text.trim();
-    if (!question || busy) return;
-    setBusy(true);
-    try {
-      const r = await ask(question, game);
-      if (r.error) {
-        toast(t(r.error));
-      } else {
-        setMessages((m) => [...m, { role: "user", text: question }, { role: "model", text: r.text ?? "", sources: r.sources }]);
-        setText("");
-      }
-    } catch {
-      toast(t("ERR"));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const google = () => {
     const query = [game, text.trim()].filter(Boolean).join(" ");
@@ -58,7 +32,7 @@ export default function MainPage() {
       <Focusable className="px-row" {...row}>
         <b className="px-title">{t("app")}</b>
         {!!running && (
-          <GButton on={useGame} onClick={() => setUseGame(!useGame)}>
+          <GButton on={useGame} onClick={toggleGame}>
             {t("game")}: {useGame ? running : t("off")}
           </GButton>
         )}
@@ -88,7 +62,7 @@ export default function MainPage() {
           <TextField
             label={t("ask")}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void send(); }}
           />
         </div>
