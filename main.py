@@ -65,6 +65,7 @@ def check_model(key: str, model: str) -> None:
         pass
 
 
+GEN = {"n": 0}  # cada pergunta nova ou parada invalida a anterior
 FAST = {"on": True}  # pensamento mínimo; desliga sozinho se o modelo recusar
 
 
@@ -92,6 +93,10 @@ def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str,
 class Plugin:
     _recorder = optional("audio", "Recorder")
     _shot = optional("media", "Screenshot")
+    _device = optional("device", "Device")
+
+    async def get_device(self) -> str:
+        return await asyncio.to_thread(self._device.name) if self._device else ""
 
     async def take_shot(self) -> bool:
         return await self._shot.take() if self._shot else False
@@ -99,6 +104,9 @@ class Plugin:
     async def shot_preview(self) -> str:
         """PNG do print atual em base64; o frontend reduz para miniatura."""
         return await asyncio.to_thread(self._shot.b64) if self._shot else ""
+
+    async def cancel_ask(self) -> None:
+        GEN["n"] += 1
 
     async def discard_shot(self) -> None:
         if self._shot:
@@ -213,10 +221,13 @@ class Plugin:
         self._save(self._hist(), [])
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
-                  thumb: str = "", photo: str = "") -> Dict[str, Any]:
+                  thumb: str = "", photo: str = "",
+                  spoiler: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
+        GEN["n"] += 1
+        gen = GEN["n"]
         history = self._load(self._hist(), [])
         contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
                     for m in history[-10:]]
@@ -224,6 +235,8 @@ class Plugin:
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
         if clip:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
+        if spoiler:
+            parts.insert(0, {"text": "[Spoiler-free mode: do not reveal story, plot twists or unexplored content; give only gradual hints.]"})
         if game:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
         image = self._shot.path if shot and self._shot and self._shot.path.is_file() else None
@@ -256,6 +269,8 @@ class Plugin:
             return {"error": "NET"}
         except ValueError:
             return {"error": "ERR"}
+        if gen != GEN["n"]:
+            return {"error": "CANCELLED"}  # o usuário parou: nada é salvo nem apagado
         if not reply["text"]:
             return {"error": "EMPTY"}
         sent = {}

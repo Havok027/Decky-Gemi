@@ -1,5 +1,7 @@
-# Decky-Gemi 0.1.12
+# Decky-Gemi 0.1.13
 
-- Botões do menu rápido de volta à ordem anterior: Enviar, Print, Áudio; Abrir página, Limpar; Configurações.
-- O texto sai do campo assim que você envia (volta se der erro).
-- Envio mais rápido: print enviado como JPEG leve e pensamento mínimo do Gemini.
+- Foto do chat abre maior ao tocar.
+- Enquanto o Gemini responde, o campo fica bloqueado e Enviar vira Parar.
+- Tela cheia: chat em balões e campo de mensagem com a largura certa.
+- 5 atalhos com jogo aberto: 4 com print e "Melhores configurações" para o seu aparelho; cada um com uma linha explicativa.
+- Interruptor "Sem spoilers" nos atalhos (vale para todas as perguntas enquanto ligado).
