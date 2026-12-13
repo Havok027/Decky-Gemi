@@ -1,4 +1,4 @@
-# Decky-Gemi 0.1.16
+# Decky-Gemi 0.1.17
 
 - Selo "Jogo: nome" no topo, no menu rápido e na tela cheia.
 - Atalhos recolhidos por padrão no botão ⚡ Atalhos de jogo; abrem dentro do chat e fecham ao escolher.
