@@ -65,14 +65,28 @@ def check_model(key: str, model: str) -> None:
         pass
 
 
+FAST = {"on": True}  # pensamento mínimo; desliga sozinho se o modelo recusar
+
+
 def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str, Any]:
     body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
     if search:
         body["tools"] = [{"google_search": {}}]
-    req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json", "x-goog-api-key": key})
-    with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as res:
-        return parse_reply(json.load(res))
+    for fast in ((True, False) if FAST["on"] else (False,)):
+        if fast:
+            body["generationConfig"] = {"thinkingConfig": {"thinkingBudget": 0}, "maxOutputTokens": 1024}
+        else:
+            body.pop("generationConfig", None)
+        req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "x-goog-api-key": key})
+        try:
+            with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as res:
+                return parse_reply(json.load(res))
+        except urllib.error.HTTPError as err:
+            if not (fast and err.code == 400):
+                raise
+            FAST["on"] = False  # o modelo não aceita; tenta sem e lembra
+    raise ValueError("sem resposta")
 
 
 class Plugin:
@@ -199,7 +213,7 @@ class Plugin:
         self._save(self._hist(), [])
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
-                  thumb: str = "") -> Dict[str, Any]:
+                  thumb: str = "", photo: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
@@ -214,9 +228,10 @@ class Plugin:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
         image = self._shot.path if shot and self._shot and self._shot.path.is_file() else None
         if image:
-            data = await asyncio.to_thread(self._shot.b64)
+            jpeg = photo if 0 < len(photo) <= 2_000_000 and photo.isascii() else ""
+            data = jpeg or await asyncio.to_thread(self._shot.b64)  # JPEG leve; PNG só como reserva
             if data:
-                parts.append({"inlineData": {"mimeType": "image/png", "data": data}})
+                parts.append({"inlineData": {"mimeType": "image/jpeg" if jpeg else "image/png", "data": data}})
             else:
                 image = None
         contents.append({"role": "user", "parts": parts})
