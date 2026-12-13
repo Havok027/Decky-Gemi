@@ -71,13 +71,19 @@ GEN = {"n": 0}  # cada pergunta nova ou parada invalida a anterior
 FAST = {"on": True}  # pensamento mínimo; desliga sozinho se o modelo recusar
 
 
-def call_gemini(key: str, model: str, contents: list, search: bool) -> Dict[str, Any]:
+STYLES = {
+    "short": ("[Answer style: SHORT. Be direct and objective, at most 3 short sentences, no preamble.]", 400),
+    "long": ("[Answer style: DETAILED. Give a complete explanation with context and step-by-step instructions when useful.]", 2048),
+}
+
+
+def call_gemini(key: str, model: str, contents: list, search: bool, tokens: int = 1024) -> Dict[str, Any]:
     body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
     if search:
         body["tools"] = [{"google_search": {}}]
     for fast in ((True, False) if FAST["on"] else (False,)):
         if fast:
-            body["generationConfig"] = {"thinkingConfig": {"thinkingBudget": 0}, "maxOutputTokens": 1024}
+            body["generationConfig"] = {"thinkingConfig": {"thinkingBudget": 0}, "maxOutputTokens": tokens}
         else:
             body.pop("generationConfig", None)
         req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
@@ -187,8 +193,15 @@ class Plugin:
     async def get_state(self) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", False),
-                "model": cfg.get("model", DEFAULT_MODEL),
+                "model": cfg.get("model", DEFAULT_MODEL), "style": cfg.get("style", "normal"),
                 "history": self._load(self._hist(), [])}
+
+    async def set_style(self, style: str) -> None:
+        if style not in ("short", "normal", "long"):
+            return
+        cfg = self._load(self._cfg(), {})
+        cfg["style"] = style
+        self._save(self._cfg(), cfg)
 
     async def set_search(self, on: bool) -> None:
         cfg = self._load(self._cfg(), {})
@@ -256,8 +269,11 @@ class Plugin:
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
         if clip:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
+        directive, tokens = STYLES.get(cfg.get("style", "normal"), ("", 1024))
         if extra:
             parts.insert(0, {"text": extra[:1500]})
+        if directive:
+            parts.insert(0, {"text": directive})
         if spoiler:
             parts.insert(0, {"text": "[Spoiler-free mode: do not reveal story, plot twists or unexplored content; give only gradual hints.]"})
         if game:
@@ -275,12 +291,12 @@ class Plugin:
             args = (cfg["key"], cfg.get("model", DEFAULT_MODEL), contents)
             search = cfg.get("search", False)
             try:
-                reply = await asyncio.to_thread(call_retry, *args, search)
+                reply = await asyncio.to_thread(call_retry, *args, search, tokens)
             except urllib.error.HTTPError as err:
                 if not (search and err.code in (403, 429)):
                     raise
                 # Busca fora do plano: responde sem ela, avisa e desliga.
-                reply = await asyncio.to_thread(call_retry, *args, False)
+                reply = await asyncio.to_thread(call_retry, *args, False, tokens)
                 reply["notice"] = "SEARCH"
                 await self.set_search(False)
         except urllib.error.HTTPError as err:

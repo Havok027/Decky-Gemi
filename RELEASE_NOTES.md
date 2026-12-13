@@ -1,6 +1,6 @@
-# Decky-Gemi 0.1.17
+# Decky-Gemi 0.1.18
 
-- Selo "Jogo: nome" no topo, no menu rápido e na tela cheia.
-- Atalhos recolhidos por padrão no botão ⚡ Atalhos de jogo; abrem dentro do chat e fecham ao escolher.
-- Áudio, Print e Enviar dentro de um cartão de composição junto com o campo de mensagem.
-- Atalho de jogo: se o envio falhar ou for parado, o print automático não fica preso no botão Print.
+- Cabeçalho fixo de 3 colunas no menu rápido: abrir página (ícone), jogo ativo ao centro e Configurações (ícone).
+- Configurações numa seção separada dentro do menu rápido, com volta pelo botão ou pelo B.
+- Novo estilo de resposta: Curta, Normal (padrão) ou Detalhada, aplicado automaticamente em todas as perguntas.
+- Só o chat rola; a base fica fixa com ⚡ Atalhos de jogo, Limpar e o campo com Áudio, Print e Enviar.
