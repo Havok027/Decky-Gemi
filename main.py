@@ -35,6 +35,9 @@ MODELS = [
     ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
 ]
 MODEL_IDS = [m for m, _ in MODELS]
+PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
+             "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
+             "ALWAYS state a suggested TDP in watts. If a metric is missing, say so. Keep it short.")
 DEAD: Dict[str, float] = {}  # só na memória: modelo -> até quando fica fora da fila (zera ao reiniciar)
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 SYSTEM = ("You are a concise research assistant on a Steam Deck. Answer in the user's "
@@ -176,6 +179,7 @@ class Plugin:
     _recorder = optional("audio", "Recorder")
     _shot = optional("media", "Screenshot")
     _device = optional("device", "Device")
+    _metrics = optional("metrics", "Metrics")
 
     async def get_device(self) -> str:
         return await asyncio.to_thread(self._device.name) if self._device else ""
@@ -318,12 +322,17 @@ class Plugin:
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
-                  spoiler: bool = False, extra: str = "") -> Dict[str, Any]:
+                  spoiler: bool = False, extra: str = "", metrics: int = 0) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
         GEN["n"] += 1
         gen = GEN["n"]
+        if metrics and self._metrics:
+            block = await self._metrics.sample(max(1, min(int(metrics), 60)), lambda: gen != GEN["n"])
+            if block is None:
+                return {"error": "CANCELLED"}
+            extra = f"[{extra[:1800]}\nMeasured on the device while the user played:\n{block}\n{PERF_TAIL}]"
         history = self._load(self._hist(), [])
         contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
                     for m in [x for x in history if x["role"] != "system"][-10:]]
@@ -333,7 +342,7 @@ class Plugin:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
         directive, tokens = STYLES.get(cfg.get("style", "normal"), ("", 1024))
         if extra:
-            parts.insert(0, {"text": extra[:1500]})
+            parts.insert(0, {"text": extra[:4000]})
         if directive:
             parts.insert(0, {"text": directive})
         if spoiler:
@@ -418,6 +427,8 @@ class Plugin:
     async def _main(self):
         if self._shot:
             self._shot.discard()  # sobra de uma sessão anterior
+        if self._metrics:
+            self._metrics.home = getattr(decky, "DECKY_USER_HOME", "")
         decky.logger.info("Decky-Gemi iniciado")
 
     async def _unload(self):

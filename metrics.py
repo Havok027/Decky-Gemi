@@ -1,0 +1,160 @@
+import asyncio
+import glob
+import os
+import time
+from typing import Any, Callable, Dict, List, Optional
+
+GPU_DIRS = "/sys/class/drm/card[0-9]/device"
+
+
+def _read(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def _num(path: str) -> Optional[float]:
+    try:
+        return float(_read(path))
+    except ValueError:
+        return None
+
+
+def _stat() -> Dict[str, List[int]]:
+    """Contadores de CPU por núcleo (/proc/stat)."""
+    out: Dict[str, List[int]] = {}
+    for line in _read("/proc/stat").splitlines():
+        if line.startswith("cpu"):
+            name, *vals = line.split()
+            out[name] = [int(v) for v in vals[:8]]
+    return out
+
+
+def _usage(a: List[int], b: List[int]) -> float:
+    total = sum(b) - sum(a)
+    idle = (b[3] + b[4]) - (a[3] + a[4])
+    return 100.0 * (total - idle) / total if total > 0 else 0.0
+
+
+class Metrics:
+    """Mede o aparelho por alguns segundos (sysfs) e, se existir, lê o log do MangoHud para o FPS."""
+
+    def __init__(self) -> None:
+        self.home = ""
+        self._found = False
+        self._gpu = ""
+        self._hw: Dict[str, List[str]] = {}
+        self._bat = ""
+
+    def _discover(self) -> None:
+        if self._found:
+            return
+        self._gpu = next((d for d in sorted(glob.glob(GPU_DIRS)) if os.path.exists(d + "/gpu_busy_percent")), "")
+        for h in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+            self._hw.setdefault(_read(h + "/name"), []).append(h)
+        self._bat = next(iter(sorted(glob.glob("/sys/class/power_supply/BAT*"))), "")
+        self._found = True
+
+    def _once(self, prev: Dict[str, List[int]]) -> Dict[str, Optional[float]]:
+        out: Dict[str, Optional[float]] = {}
+        if self._gpu:
+            out["GPU load %"] = _num(self._gpu + "/gpu_busy_percent")
+            for line in _read(self._gpu + "/pp_dpm_sclk").splitlines():
+                if line.rstrip().endswith("*"):
+                    try:
+                        out["GPU clock MHz"] = float(line.split(":")[1].strip().lower().split("mhz")[0])
+                    except (IndexError, ValueError):
+                        pass
+            vram = _num(self._gpu + "/mem_info_vram_used")
+            out["VRAM used MB"] = vram / 1048576 if vram is not None else None
+        for name in ("k10temp", "coretemp", "zenpower"):
+            for h in self._hw.get(name, []):
+                t = _num(h + "/temp1_input")
+                if t is not None:
+                    out["CPU temp C"] = t / 1000
+        for h in self._hw.get("amdgpu", []):
+            t = _num(h + "/temp1_input")
+            if t is not None:
+                out["GPU temp C"] = t / 1000
+            p = _num(h + "/power1_average") or _num(h + "/power1_input")
+            if p is not None:
+                out["Chip power W"] = p / 1e6
+        for hs in self._hw.values():
+            for h in hs:
+                fan = _num(h + "/fan1_input")
+                if fan is not None:
+                    out["Fan RPM"] = fan
+        now = _stat()
+        if prev and "cpu" in now and "cpu" in prev:
+            out["CPU load %"] = _usage(prev["cpu"], now["cpu"])
+            cores = [_usage(prev[k], now[k]) for k in now if k != "cpu" and k in prev]
+            out["Busiest CPU core %"] = max(cores) if cores else None
+        freqs = [_num(f) for f in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq")]
+        freqs = [f for f in freqs if f]
+        out["CPU clock MHz"] = sum(freqs) / len(freqs) / 1000 if freqs else None
+        mem = {k: int(v.split()[0]) for k, v in (l.split(":", 1) for l in _read("/proc/meminfo").splitlines() if ":" in l)}
+        if "MemTotal" in mem and "MemAvailable" in mem:
+            out["RAM used GB"] = (mem["MemTotal"] - mem["MemAvailable"]) / 1048576
+        if "SwapTotal" in mem and "SwapFree" in mem:
+            out["Swap used GB"] = (mem["SwapTotal"] - mem["SwapFree"]) / 1048576
+        if self._bat:
+            out["Battery %"] = _num(self._bat + "/capacity")
+            pw = _num(self._bat + "/power_now")
+            if pw is None:
+                cur, volt = _num(self._bat + "/current_now"), _num(self._bat + "/voltage_now")
+                pw = cur * volt / 1e6 if cur is not None and volt is not None else None
+            out["Battery draw W"] = pw / 1e6 if pw is not None else None
+        return out
+
+    def _mango(self, since: float, window: float) -> str:
+        """FPS e 1% low do log mais recente do MangoHud (só existe se o log estiver ligado)."""
+        dirs = ["/tmp/MangoHud"] + ([self.home, os.path.join(self.home, "MangoHud")] if self.home else [])
+        files = [f for d in dirs for f in glob.glob(os.path.join(d, "*.csv")) if os.path.getmtime(f) >= since - 2]
+        if not files:
+            return ""
+        path = max(files, key=os.path.getmtime)
+        try:
+            with open(path, "rb") as fh:
+                head = fh.read(4096).decode("utf-8", "ignore").splitlines()
+                fh.seek(0, os.SEEK_END)
+                fh.seek(max(0, fh.tell() - 1_500_000))
+                tail = fh.read().decode("utf-8", "ignore").splitlines()[1:]
+            header = next(line for line in head if line.startswith("fps,"))
+            cols = header.split(",")
+            ift, ife, iel = cols.index("frametime"), cols.index("fps"), cols.index("elapsed")
+            rows = [r.split(",") for r in tail if r and not r.startswith("fps,") and r.count(",") >= len(cols) - 1]
+            end = float(rows[-1][iel])
+            rows = [r for r in rows if end - float(r[iel]) <= window * 1e9]
+            fts = sorted(float(r[ift]) for r in rows)
+            fps = [float(r[ife]) for r in rows]
+            if len(fts) < 10:
+                return ""
+            low = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.99))]
+            return f"FPS (MangoHud log): avg {sum(fps) / len(fps):.0f}, 1% low {low:.0f}"
+        except Exception:
+            return ""
+
+    async def sample(self, seconds: int, cancelled: Callable[[], bool]) -> Optional[str]:
+        """Texto com média/mín/máx de cada métrica, ou None se for cancelado."""
+        await asyncio.to_thread(self._discover)
+        start = time.time()
+        prev = await asyncio.to_thread(_stat)
+        series: Dict[str, List[float]] = {}
+        for _ in range(seconds):
+            await asyncio.sleep(1)
+            if cancelled():
+                return None
+            snap = await asyncio.to_thread(self._once, prev)
+            prev = await asyncio.to_thread(_stat)
+            for key, val in snap.items():
+                if val is not None:
+                    series.setdefault(key, []).append(val)
+        lines = [f"{k}: avg {sum(v) / len(v):.1f} / min {min(v):.1f} / max {max(v):.1f}" for k, v in series.items()]
+        status = _read(self._bat + "/status") if self._bat else ""
+        if status:
+            lines.append(f"Battery status: {status}")
+        mango = await asyncio.to_thread(self._mango, start, seconds)
+        lines.append(mango or "FPS: not measured")
+        return "\n".join(lines)
