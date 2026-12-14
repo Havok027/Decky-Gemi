@@ -1,83 +1,124 @@
-"""Provedor Claude (Anthropic) via Messages API. Só biblioteca padrão."""
+"""Provedor Claude local: roda o CLI `claude` em segundo plano, com a conta já logada (sem API paga)."""
+import asyncio
 import json
-import urllib.request
-from typing import Any, Dict, List
+import os
+import re
+import signal
+from typing import Any, Callable, Dict, List, Optional
 
-from ai_http import ssl_context
+from envutil import clean_env, find_claude
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 MODELS = [("claude-haiku-5-5", "fast"), ("claude-sonnet-5-5", "best"), ("claude-opus-5-5", "best")]
-URL = "https://api.anthropic.com/v1/messages"
-MODEL_URL = "https://api.anthropic.com/v1/models/{}"
-THINKING_ROOM = 2048  # o raciocínio também conta em max_tokens
+TIMEOUT = 150  # segundos para a resposta completa
+LOGIN_RE = re.compile(r"not logged in|please run /login|/login|authentication|invalid api key|oauth|credentials", re.I)
+LIMIT_RE = re.compile(r"usage limit|limit reached|rate limit|quota|overloaded|too many requests", re.I)
 
 
-def _headers(key: str) -> Dict[str, str]:
-    return {"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
+class ClaudeError(Exception):
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(code)
+        self.code = code
+        self.detail = detail
 
 
-def to_messages(contents: list) -> List[Dict[str, Any]]:
-    """Converte o formato interno (o do Gemini) para o da API do Claude."""
-    out: List[Dict[str, Any]] = []
-    for item in contents:
-        role = "assistant" if item["role"] == "model" else "user"
-        blocks: List[Dict[str, Any]] = []
-        for part in item["parts"]:
-            data = part.get("inlineData")
-            if data and data["mimeType"].startswith("image/"):
-                blocks.append({"type": "image", "source": {"type": "base64", "media_type": data["mimeType"], "data": data["data"]}})
-            elif part.get("text", "").strip():
-                blocks.append({"type": "text", "text": part["text"]})
-        if blocks and (out or role == "user"):  # a conversa começa pelo usuário
-            out.append({"role": role, "content": blocks})
-    return out
+def build_input(contents: list) -> List[Dict[str, Any]]:
+    """Histórico em texto + a pergunta atual (com imagens) como blocos de uma única mensagem do usuário."""
+    *past, last = contents
+    lines = []
+    for item in past:
+        text = " ".join(p.get("text", "") for p in item["parts"] if p.get("text", "").strip()).strip()
+        if text:
+            lines.append(f"{'Assistant' if item['role'] == 'model' else 'User'}: {text}")
+    blocks: List[Dict[str, Any]] = []
+    if lines:
+        blocks.append({"type": "text", "text": "[Conversation so far]\n" + "\n".join(lines[-10:]) + "\n[End of conversation so far]"})
+    for part in last["parts"]:
+        data = part.get("inlineData")
+        if data and data["mimeType"].startswith("image/"):
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": data["mimeType"], "data": data["data"]}})
+        elif part.get("text", "").strip():
+            blocks.append({"type": "text", "text": part["text"]})
+    return blocks
 
 
-def parse_reply(blocks: list) -> Dict[str, Any]:
-    last = max((i for i, b in enumerate(blocks) if b.get("type") == "web_search_tool_result"), default=-1)
-    join = lambda items: "".join(b.get("text", "") for b in items if b.get("type") == "text").strip()
-    text = join(blocks[last + 1:]) or join(blocks)  # ignora o "vou pesquisar" antes da busca
-    sources: List[Dict[str, str]] = []
-    for block in blocks:
-        for cite in block.get("citations") or []:
-            url = cite.get("url", "")
-            if url.startswith("https://") and all(s["url"] != url for s in sources):
-                sources.append({"title": cite.get("title") or url, "url": url})
-    return {"text": text, "sources": sources[:5]}
-
-
-def check_model(key: str, model: str) -> None:
-    req = urllib.request.Request(MODEL_URL.format(model), headers=_headers(key))
-    with urllib.request.urlopen(req, timeout=20, context=ssl_context()):
-        pass
-
-
-def call(key: str, model: str, contents: list, search: bool, tokens: int, system: str) -> Dict[str, Any]:
-    body: Dict[str, Any] = {"model": model, "max_tokens": tokens + THINKING_ROOM, "system": system,
-                            "messages": to_messages(contents), "output_config": {"effort": "low"}}
+def command(path: str, model: str, search: bool, system: str) -> List[str]:
+    tools = "WebSearch,WebFetch" if search else ""
+    cmd = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+           "--no-session-persistence", "--model", model, "--append-system-prompt", system, "--tools", tools]
     if search:
-        body["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}]
-    blocks: list = []
-    for _ in range(3):  # buscas longas podem pausar a resposta (pause_turn)
-        req = urllib.request.Request(URL, data=json.dumps(body).encode(), headers=_headers(key))
-        with urllib.request.urlopen(req, timeout=90, context=ssl_context()) as res:
-            data = json.load(res)
-        blocks += data.get("content") or []
-        if data.get("stop_reason") != "pause_turn":
-            break
-        body["messages"] = body["messages"] + [{"role": "assistant", "content": data["content"]}]
-    return parse_reply(blocks)
+        cmd += ["--allowedTools", "WebSearch", "WebFetch"]
+    return cmd
 
 
-def error_code(status: int, body: str) -> str:
-    if status == 402 or "credit balance" in body.lower():
-        return "CREDIT"
-    return {401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}.get(status, "ERR")
+def parse_output(out: str) -> Dict[str, Any]:
+    """Texto final do stream-json; ClaudeError se o CLI devolveu erro."""
+    result: Optional[Dict[str, Any]] = None
+    texts: List[str] = []
+    for line in out.splitlines():
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if obj.get("type") == "result":
+            result = obj
+        elif obj.get("type") == "assistant":
+            texts += [b.get("text", "") for b in (obj.get("message") or {}).get("content") or [] if b.get("type") == "text"]
+    if result is None:
+        raise ClaudeError("CLAUDE_FAIL")
+    text = (result.get("result") or "").strip() or "".join(texts).strip()
+    if result.get("is_error"):
+        raise ClaudeError(error_code(text), text[:200])
+    return {"text": text, "sources": []}
 
 
-def search_blocked(status: int, body: str) -> bool:
-    return status in (400, 403) and "web search" in body.lower().replace("_", " ")
+def error_code(text: str) -> str:
+    if LOGIN_RE.search(text):
+        return "CLAUDE_LOGIN"
+    if LIMIT_RE.search(text):
+        return "QUOTA"
+    return "CLAUDE_FAIL"
 
 
-def dead_until(body: str, now: float) -> float:
-    return now + 65
+async def run(contents: list, search: bool, system: str, model: str, home: str, cwd: str,
+              cancelled: Callable[[], bool]) -> Dict[str, Any]:
+    env = clean_env(home)
+    path = find_claude(home, env)
+    if not path:
+        raise ClaudeError("CLAUDE_MISSING")
+    message = {"type": "user", "message": {"role": "user", "content": build_input(contents)}, "parent_tool_use_id": None}
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *command(path, model, search, system), cwd=cwd, env=env, limit=1 << 26, start_new_session=True,
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    except OSError as err:
+        raise ClaudeError("CLAUDE_MISSING", str(err))
+    job = asyncio.ensure_future(proc.communicate((json.dumps(message, ensure_ascii=False) + "\n").encode()))
+    waited = 0.0
+    try:
+        while not job.done():
+            await asyncio.wait({job}, timeout=0.5)
+            waited += 0.5
+            if cancelled():
+                raise ClaudeError("CANCELLED")
+            if waited >= TIMEOUT:
+                raise ClaudeError("TIMEOUT")
+    except BaseException:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        job.cancel()
+        try:
+            await asyncio.wait_for(proc.wait(), 3)  # recolhe o processo encerrado
+        except Exception:
+            pass
+        raise
+    out, err = job.result()
+    text = out.decode("utf-8", "replace")
+    try:
+        return parse_output(text)
+    except ClaudeError as exc:
+        if exc.code == "CLAUDE_FAIL" and LOGIN_RE.search(err.decode("utf-8", "replace")):
+            raise ClaudeError("CLAUDE_LOGIN")
+        raise

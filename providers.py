@@ -12,7 +12,8 @@ class Provider(NamedTuple):
     ini_key: str
     ini_model: str
     audio: bool        # aceita áudio na pergunta
-    autoswitch: bool   # troca de modelo sozinho (desligado em API paga, para não gerar custo extra)
+    autoswitch: bool   # troca de modelo sozinho (desligado no Claude)
+    local: bool = False  # roda no próprio aparelho (CLI), sem chave de API
 
     @property
     def model_ids(self) -> Tuple[str, ...]:
@@ -22,7 +23,7 @@ class Provider(NamedTuple):
 DEFAULT = "google"  # sempre instalado
 PROVIDERS: Dict[str, Provider] = {p.id: p for p in (
     Provider("google", "Gemini", gemini, "GEMINI_API_KEY", "GEMINI_MODEL", True, True),
-    Provider("claude", "Claude", claude, "ANTHROPIC_API_KEY", "CLAUDE_MODEL", False, False),
+    Provider("claude", "Claude", claude, "", "CLAUDE_MODEL", False, False, True),
 )}
 
 

@@ -15,7 +15,8 @@ MODELS = [
     ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
 ]
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
-FAST = {"on": True}  # pensamento mínimo; desliga sozinho se o modelo recusar
+NOFAST: set = set()  # modelos que recusaram o pensamento mínimo (lembrado por modelo)
+TIMEOUT = 90
 
 
 def parse_reply(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -41,7 +42,8 @@ def call(key: str, model: str, contents: list, search: bool, tokens: int, system
     body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents}
     if search:
         body["tools"] = [{"google_search": {}}]
-    for fast in ((True, False) if FAST["on"] else (False,)):
+    fell_back = False
+    for fast in ((False,) if model in NOFAST else (True, False)):
         if fast:
             body["generationConfig"] = {"thinkingConfig": {"thinkingBudget": 0}, "maxOutputTokens": tokens}
         else:
@@ -49,17 +51,21 @@ def call(key: str, model: str, contents: list, search: bool, tokens: int, system
         req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "x-goog-api-key": key})
         try:
-            with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as res:
-                return parse_reply(json.load(res))
+            with urllib.request.urlopen(req, timeout=TIMEOUT, context=ssl_context()) as res:
+                reply = parse_reply(json.load(res))
         except urllib.error.HTTPError as err:
             if not (fast and err.code == 400):
                 raise
-            FAST["on"] = False  # o modelo não aceita; tenta sem e lembra
+            fell_back = True  # o modelo não aceitou o pensamento mínimo; tenta sem
+            continue
+        if fell_back:
+            NOFAST.add(model)  # lembrado por modelo: as próximas perguntas já vão direto, sem repetir a requisição
+        return reply
     raise ValueError("sem resposta")
 
 
 def error_code(status: int, body: str) -> str:
-    return {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}.get(status, "ERR")
+    return {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA", 500: "BUSY", 503: "BUSY", 529: "BUSY"}.get(status, "ERR")
 
 
 def search_blocked(status: int, body: str) -> bool:

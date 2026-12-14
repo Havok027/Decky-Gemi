@@ -45,6 +45,10 @@ GEMINI_MODEL=gemini-3.8-flash
 
 On the free tier Google may use your questions to improve its products, and each model has a daily limit. Gemini's Google Search is off by default.
 
+## Claude (no paid API)
+
+Use **+** in Settings to add Claude. It runs the Claude Code on the device in the background with your Claude account: install and sign in from the Claude screen (the sign-in link opens in Steam and you paste the code into the plugin). Text and screenshots only; no audio.
+
 ## Roadmap
 
 **Delivered**
@@ -56,7 +60,7 @@ On the free tier Google may use your questions to improve its products, and each
 
 **Next**
 - [ ] Multi-provider structure, keeping Gemini as the default
-- [ ] Claude (Anthropic), through the paid API
+- [x] Claude (Anthropic), through the Claude Code installed on the device, with your account (no paid API)
 - [ ] OpenAI-compatible providers, with free-tier options still to be confirmed
 - [ ] Audio transcription for providers without audio input
 - [ ] Automatic switching between providers when the quota runs out

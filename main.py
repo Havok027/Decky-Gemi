@@ -20,6 +20,8 @@ if PLUGIN_DIR not in sys.path:
     sys.path.insert(0, PLUGIN_DIR)
 
 
+import claude  # noqa: E402
+import claude_setup  # noqa: E402
 import providers  # noqa: E402
 from ai_http import error_body  # noqa: E402
 
@@ -48,7 +50,7 @@ def parse_ini(text: str) -> Dict[str, str]:
     for line in text.splitlines():
         name, sep, value = line.strip().partition("=")
         name = name.strip().upper()
-        if sep and name in {n for p in providers.PROVIDERS.values() for n in (p.ini_key, p.ini_model)}:
+        if sep and name in {n for p in providers.PROVIDERS.values() for n in (p.ini_key, p.ini_model) if n}:
             out[name] = value.strip().strip("\"'")
     return out
 
@@ -84,18 +86,22 @@ def _timed_out(err: BaseException) -> bool:
     return isinstance(reason, (TimeoutError, socket.timeout))
 
 
+TRANSIENT = (500, 503, 529)  # servidor ocupado: vale tentar de novo ou trocar de modelo
+
+
 def call_retry(call: Any, *args: Any) -> Dict[str, Any]:
-    """Uma nova tentativa nos erros temporários: 500/503/529 ou falha de rede rápida (não timeout)."""
-    try:
-        return call(*args)
-    except urllib.error.HTTPError as err:
-        if err.code not in (500, 503, 529):
-            raise
-    except (urllib.error.URLError, ConnectionError, ssl.SSLError) as err:
-        if _timed_out(err):
-            raise
-    time.sleep(2)
-    return call(*args)
+    """Tenta de novo (espera de 2 s e depois 5 s) nos erros temporários: 500/503/529 ou falha de rede rápida (não timeout)."""
+    for delay in (2, 5, 0):
+        try:
+            return call(*args)
+        except urllib.error.HTTPError as err:
+            if err.code not in TRANSIENT or not delay:
+                raise
+        except (urllib.error.URLError, ConnectionError, ssl.SSLError) as err:
+            if _timed_out(err) or not delay:
+                raise
+        time.sleep(delay)
+    raise ValueError("sem resposta")
 
 
 class Plugin:
@@ -103,6 +109,7 @@ class Plugin:
     _shot = optional("media", "Screenshot")
     _device = optional("device", "Device")
     _metrics = optional("metrics", "Metrics")
+    _setup = claude_setup.Setup()
 
     async def get_device(self) -> str:
         return await asyncio.to_thread(self._device.name) if self._device else ""
@@ -172,12 +179,44 @@ class Plugin:
     def _hist(self) -> str:
         return self._path(decky.DECKY_PLUGIN_RUNTIME_DIR, "history.json")
 
+    def _home(self) -> str:
+        return getattr(decky, "DECKY_USER_HOME", "") or os.path.expanduser("~")
+
+    def _work(self) -> str:
+        """Pasta neutra para o CLI não carregar arquivos de contexto de outros projetos."""
+        path = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "claude-work")
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def _ready(self, prov: providers.Provider, own: Dict[str, Any]) -> bool:
+        if prov.local:
+            return claude_setup.find_claude(self._home(), {"PATH": os.environ.get("PATH", "")}) is not None
+        return bool(own.get("key"))
+
+    async def claude_status(self) -> Dict[str, Any]:
+        return await claude_setup.status(self._home())
+
+    async def claude_install(self) -> bool:
+        return await self._setup.install()
+
+    async def claude_login(self) -> bool:
+        return await self._setup.login()
+
+    async def claude_login_code(self, code: str) -> bool:
+        return await self._setup.submit_code(code)
+
+    async def claude_job(self) -> Dict[str, Any]:
+        return self._setup.job()
+
+    async def mango_status(self) -> Dict[str, Any]:
+        return await asyncio.to_thread(self._metrics.mango_status) if self._metrics else {"found": False, "cmd": ""}
+
     async def get_state(self) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)
         own = providers.settings(cfg, prov)
         have = providers.installed(cfg)
-        return {"has_key": bool(own.get("key")), "search": own.get("search", False),
+        return {"has_key": self._ready(prov, own), "search": own.get("search", False),
                 "model": own.get("model", prov.module.DEFAULT_MODEL), "style": cfg.get("style", "normal"),
                 "models": [{"id": m, "group": g} for m, g in prov.module.MODELS], "autoswitch": cfg.get("autoswitch", True),
                 "provider": prov.id, "audio_ok": prov.audio,
@@ -204,6 +243,7 @@ class Plugin:
         if pid not in providers.PROVIDERS or pid == providers.DEFAULT:
             return False
         GEN["n"] += 1  # descarta uma resposta em andamento
+        await self._setup.cancel()
         cfg = self._load(self._cfg(), {})
         cfg.pop(pid, None)
         cfg["installed"] = [p for p in cfg.get("installed", []) if p != pid]
@@ -266,6 +306,9 @@ class Plugin:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)
         own = providers.settings(cfg, prov)
+        if prov.local:
+            info = await claude_setup.status(self._home())
+            return "" if info["found"] and info["logged_in"] else ("CLAUDE_LOGIN" if info["found"] else "CLAUDE_MISSING")
         if not own.get("key"):
             return "NO_KEY"
         try:
@@ -288,7 +331,7 @@ class Plugin:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)
         own = providers.settings(cfg, prov)
-        if not own.get("key"):
+        if not prov.local and not own.get("key"):
             return {"error": "NO_KEY"}
         if audio and not prov.audio:
             return {"error": "NOAUDIO"}
@@ -334,6 +377,8 @@ class Plugin:
         auto = prov.autoswitch and cfg.get("autoswitch", True)
 
         async def attempt(name: str) -> Dict[str, Any]:
+            if prov.local:
+                return await claude.run(contents, search, SYSTEM, name, self._home(), self._work(), lambda: gen != GEN["n"])
             args = (call_retry, prov.module.call, own["key"], name, contents)
             try:
                 return await asyncio.to_thread(*args, search, tokens, SYSTEM)
@@ -346,21 +391,33 @@ class Plugin:
                 await self.set_search(False)
                 return reply
 
+        swaps = 0
         try:
             while True:
                 try:
                     reply = await attempt(model)
                     break
-                except urllib.error.HTTPError as err:
-                    if err.code not in (404, 429):
+                except (urllib.error.URLError, OSError) as err:  # HTTPError e timeout também são URLError/OSError
+                    code = err.code if isinstance(err, urllib.error.HTTPError) else 0
+                    slow = code in TRANSIENT or (not code and _timed_out(err))
+                    if code not in (404, 429) and not slow:
                         raise
                     if auto:
-                        DEAD[model] = prov.module.dead_until(error_body(err), time.time()) if err.code == 429 else float("inf")
-                    nxt = next_model(model, prov.model_ids) if auto else ""
-                    decky.logger.warning(f"{prov.name} {model}: HTTP {err.code}; próximo: {nxt or 'nenhum'}")
+                        if slow:
+                            DEAD[model] = time.time() + 180  # fora da fila por poucos minutos
+                        else:
+                            DEAD[model] = prov.module.dead_until(error_body(err), time.time()) if code == 429 else float("inf")
+                    swaps += slow
+                    nxt = next_model(model, prov.model_ids) if auto and swaps <= 2 else ""
+                    decky.logger.warning(f"{prov.name} {model}: {'HTTP ' + str(code) if code else 'timeout'}; próximo: {nxt or 'nenhum'}")
                     if not nxt:
-                        return {"error": prov.module.error_code(err.code, error_body(err)), "model": model, "code": err.code}
+                        if code:
+                            return {"error": prov.module.error_code(code, error_body(err)), "model": model, "code": code}
+                        return {"error": "TIMEOUT"}
                     model = nxt
+        except claude.ClaudeError as err:
+            decky.logger.warning(f"Claude local: {err.code} {err.detail}")
+            return {"error": err.code}
         except urllib.error.HTTPError as err:
             decky.logger.warning(f"{prov.name} HTTP {err.code}: {error_body(err)[:300]}")
             return {"error": prov.module.error_code(err.code, error_body(err)), "code": err.code}
@@ -414,9 +471,11 @@ class Plugin:
             self._shot.discard()  # sobra de uma sessão anterior
         if self._metrics:
             self._metrics.home = getattr(decky, "DECKY_USER_HOME", "")
+        self._setup.home = self._home()
         decky.logger.info("Decky-Sage iniciado")
 
     async def _unload(self):
+        await self._setup.cancel()
         await self.cancel_audio()
         await self.discard_shot()
         decky.logger.info("Decky-Sage encerrado")

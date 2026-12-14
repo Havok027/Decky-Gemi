@@ -45,6 +45,10 @@ GEMINI_MODEL=gemini-3.8-flash
 
 No plano grátis o Google pode usar o conteúdo das perguntas para melhorar os produtos, e há limite diário por modelo. A busca Google do Gemini fica desligada por padrão.
 
+## Claude (sem API paga)
+
+No **+** das Configurações, adicione o Claude. Ele roda o Claude Code do próprio aparelho em segundo plano, com a sua conta Claude: instale e entre pela tela do Claude (o link de login abre no Steam e o código é colado no plugin). Aceita texto e print; não aceita áudio.
+
 ## Roadmap
 
 **Entregue**
@@ -56,7 +60,7 @@ No plano grátis o Google pode usar o conteúdo das perguntas para melhorar os p
 
 **Próximos passos**
 - [ ] Estrutura de vários provedores, mantendo o Gemini como padrão
-- [ ] Claude (Anthropic), via API paga
+- [x] Claude (Anthropic), pelo Claude Code instalado no aparelho, com a sua conta (sem API paga)
 - [ ] Provedores compatíveis com a API da OpenAI, com opções de plano grátis a confirmar
 - [ ] Transcrição de áudio para provedores sem entrada de áudio
 - [ ] Troca automática entre provedores quando a cota acabar

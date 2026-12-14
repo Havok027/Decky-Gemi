@@ -1,6 +1,6 @@
 {
   "name": "decky-sage",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Pesquisa com IA (Gemini e Claude) no SteamOS",
   "repository": {
     "type": "git",

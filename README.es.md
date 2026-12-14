@@ -45,6 +45,10 @@ GEMINI_MODEL=gemini-3.8-flash
 
 En el plan gratis Google puede usar tus preguntas para mejorar sus productos, y cada modelo tiene un límite diario. La búsqueda de Google de Gemini viene desactivada.
 
+## Claude (sin API de pago)
+
+Con **+** en Configuración, añade Claude. Ejecuta el Claude Code del equipo en segundo plano con tu cuenta Claude: instala e inicia sesión desde la pantalla de Claude (el enlace se abre en Steam y pegas el código en el plugin). Solo texto y capturas; sin audio.
+
 ## Hoja de ruta
 
 **Entregado**
@@ -56,7 +60,7 @@ En el plan gratis Google puede usar tus preguntas para mejorar sus productos, y 
 
 **Próximos pasos**
 - [ ] Estructura de varios proveedores, manteniendo Gemini por defecto
-- [ ] Claude (Anthropic), mediante la API de pago
+- [x] Claude (Anthropic), mediante el Claude Code instalado en el equipo, con tu cuenta (sin API de pago)
 - [ ] Proveedores compatibles con la API de OpenAI, con opciones de plan gratis por confirmar
 - [ ] Transcripción de audio para proveedores sin entrada de audio
 - [ ] Cambio automático entre proveedores cuando se agote la cuota

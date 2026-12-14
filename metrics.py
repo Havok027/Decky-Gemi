@@ -69,6 +69,8 @@ class Metrics:
                         pass
             vram = _num(self._gpu + "/mem_info_vram_used")
             out["VRAM used MB"] = vram / 1048576 if vram is not None else None
+            gtt = _num(self._gpu + "/mem_info_gtt_used")
+            out["GTT used MB"] = gtt / 1048576 if gtt is not None else None
         for name in ("k10temp", "coretemp", "zenpower"):
             for h in self._hw.get(name, []):
                 t = _num(h + "/temp1_input")
@@ -108,10 +110,51 @@ class Metrics:
             out["Battery draw W"] = pw / 1e6 if pw is not None else None
         return out
 
+    def mango_dirs(self) -> List[str]:
+        """Pastas onde o MangoHud grava o log: output_folder dos .conf e das variáveis, e as pastas comuns."""
+        h = self.home
+        confs = [os.environ.get("MANGOHUD_CONFIGFILE", ""), f"{h}/.config/MangoHud/MangoHud.conf",
+                 f"{h}/.var/app/com.valvesoftware.Steam/config/MangoHud/MangoHud.conf"] if h else [os.environ.get("MANGOHUD_CONFIGFILE", "")]
+        found: List[str] = []
+        opts = [os.environ.get("MANGOHUD_CONFIG", "")]
+        for d in glob.glob("/proc/[0-9]*"):  # variáveis do jogo aberto (Opções de inicialização do Steam)
+            try:
+                with open(d + "/environ", "rb") as fh:
+                    for item in fh.read().split(b"\0"):
+                        key, _, val = item.decode("utf-8", "ignore").partition("=")
+                        if key == "MANGOHUD_CONFIG":
+                            opts.append(val)
+                        elif key == "MANGOHUD_CONFIGFILE":
+                            confs.append(val)
+            except OSError:
+                continue
+        for opt in opts:
+            found += [x.partition("=")[2] for x in opt.split(",") if x.strip().startswith("output_folder=")]
+        for conf in confs:
+            for line in _read(conf).splitlines() if conf else []:
+                if line.strip().startswith("output_folder"):
+                    found.append(line.partition("=")[2].strip())
+        found += ["/tmp/MangoHud"] + ([h, os.path.join(h, "MangoHud")] if h else [])
+        dirs: List[str] = []
+        for d in found:
+            d = os.path.expanduser(d.strip().strip("\"'")) if d.strip() else ""
+            if d and d not in dirs and os.path.isdir(d):
+                dirs.append(d)
+        return dirs
+
+    def _logs(self) -> List[str]:
+        return [f for d in self.mango_dirs() for f in glob.glob(os.path.join(d, "*.csv")) if not f.endswith("_summary.csv")]
+
+    def mango_status(self) -> Dict[str, Any]:
+        """Há log do MangoHud? Se não, o comando de inicialização que grava um (sem gastar tokens de IA)."""
+        files = self._logs()
+        folder = os.path.join(self.home, "MangoHud") if self.home else "/tmp/MangoHud"
+        cmd = f"MANGOHUD_CONFIG=output_folder={folder},autostart_log=1 mangohud %command%"
+        return {"found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": cmd}
+
     def _mango(self, since: float, window: float) -> str:
         """FPS e 1% low do log mais recente do MangoHud (só existe se o log estiver ligado)."""
-        dirs = ["/tmp/MangoHud"] + ([self.home, os.path.join(self.home, "MangoHud")] if self.home else [])
-        files = [f for d in dirs for f in glob.glob(os.path.join(d, "*.csv")) if os.path.getmtime(f) >= since - 2]
+        files = [f for f in self._logs() if os.path.getmtime(f) >= since - 2]
         if not files:
             return ""
         path = max(files, key=os.path.getmtime)
