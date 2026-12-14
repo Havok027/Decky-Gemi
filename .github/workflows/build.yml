@@ -9,11 +9,11 @@ permissions:
   contents: write
 
 concurrency:
-  group: decky-gemi-release
+  group: decky-sage-release
   cancel-in-progress: false
 
 env:
-  ZIP_FILE: Decky-Gemi.zip
+  ZIP_FILE: Decky-Sage.zip
 
 jobs:
   build:
@@ -36,7 +36,10 @@ jobs:
 
       - name: Organizar arquivos em pastas
         run: |
-          mkdir -p src tests
+          mkdir -p src tests docs/screenshots
+          for f in screenshot-*.jpg; do
+            if [ -f "$f" ]; then mv -f "$f" docs/screenshots/; fi
+          done
           for f in *.ts *.tsx; do
             if [ -f "$f" ]; then mv -f "$f" src/; fi
           done
@@ -99,7 +102,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: decky-gemi
+          name: decky-sage
           path: out
       - name: Publicar release
         if: steps.release.outputs.publish == 'true'
@@ -111,7 +114,7 @@ jobs:
           [ -f RELEASE_NOTES.md ] || echo "Plugin compilado, pronto para instalar pelo Decky (Instalar plugin de ZIP)." > RELEASE_NOTES.md
           gh release create "$TAG" "$GITHUB_WORKSPACE/$ZIP_FILE" \
             --target "$(git rev-parse HEAD)" \
-            --title "Decky-Gemi $TAG" \
+            --title "Decky-Sage $TAG" \
             --notes-file RELEASE_NOTES.md \
             --latest
       - name: Verificar download e SHA-256 pelo Direct Updater
