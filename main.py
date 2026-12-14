@@ -36,6 +36,8 @@ MODELS = [
     ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
 ]
 MODEL_IDS = [m for m, _ in MODELS]
+PROTON_TAIL = ("Also recommend the best Proton version for this game (installed or one to install), given the detected one "
+               "and its launch flags, and say it comes from your general knowledge, not live ProtonDB data.")
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
              "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
@@ -324,7 +326,8 @@ class Plugin:
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
-                  spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "") -> Dict[str, Any]:
+                  spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
+                  proton: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
@@ -347,6 +350,9 @@ class Plugin:
             parts.insert(0, {"text": extra[:4000]})
         if directive:
             parts.insert(0, {"text": directive})
+        if proton and self._metrics:
+            info = await asyncio.to_thread(self._metrics.runtime_info, appid)
+            parts.insert(0, {"text": f"[{info}\n{PROTON_TAIL}]"})
         if lang in LANGS:
             parts.insert(0, {"text": f"[Reply language: {LANGS[lang]}.]"})
         if spoiler:

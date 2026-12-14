@@ -23,7 +23,7 @@ As fotos foram tiradas na fase Decky-Gemi, antes da troca de nome.
 - Perguntas por texto, por **áudio** (gravação via PipeWire/PulseAudio) e com **print** da tela anexado, que é apagado do aparelho depois do envio.
 - Atalhos de jogo, que tiram o print sozinhos: O que é isso na tela?, Para onde vou agora?, Como vencer isto?, Qual o próximo objetivo?
 - **Melhores configurações**: questionário (resolução, FPS alvo de 30 a 120, framegen, FSR 4 mod, prioridade) com TDP sugerido na resposta.
-- **Analisar desempenho**: mede CPU, GPU, temperaturas, fan, consumo e bateria por 20 s e o Gemini aponta o gargalo.
+- **Analisar desempenho**: mede CPU, GPU, temperaturas, fan, consumo e bateria por 20 s, identifica o Proton em uso; o Gemini aponta o gargalo e sugere o melhor Proton.
 - Estilo de resposta (Curta, Normal ou Detalhada) e modo Sem spoilers.
 - **Troca automática de modelo** quando a cota acaba, com aviso no chat e opção de escolher outro modelo.
 - Botões Parar, Copiar e notificação quando a resposta chega com o menu fechado.

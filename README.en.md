@@ -23,7 +23,7 @@ The photos were taken during the Decky-Gemi phase, before the rename.
 - Questions by text, by **audio** (recorded through PipeWire/PulseAudio) and with a **screenshot** attached, which is deleted from the device after sending.
 - Game shortcuts that take the screenshot for you: What is this on screen?, Where do I go now?, How do I beat this?, What is my next objective?
 - **Best settings**: questionnaire (resolution, target FPS from 30 to 120, frame generation, FSR 4 mod, priority) with a suggested TDP in the answer.
-- **Analyze performance**: measures CPU, GPU, temperatures, fan, power and battery for 20 s and Gemini points out the bottleneck.
+- **Analyze performance**: measures CPU, GPU, temperatures, fan, power and battery for 20 s, and detects the Proton in use; Gemini points out the bottleneck and suggests the best Proton.
 - Answer style (Short, Normal or Detailed) and a No spoilers mode.
 - **Automatic model switch** when the quota runs out, with a notice in the chat and the option to pick another model.
 - Stop and Copy buttons, plus a notification when the answer arrives with the menu closed.

@@ -136,6 +136,51 @@ class Metrics:
         except Exception:
             return ""
 
+    def runtime_info(self, appid: str) -> str:
+        """Proton em uso pelo jogo aberto, flags de lançamento e versões instaladas."""
+        found = []
+        for d in glob.glob("/proc/[0-9]*"):
+            try:
+                with open(d + "/cmdline", "rb") as fh:
+                    args = [a.decode("utf-8", "ignore") for a in fh.read().split(b"\0")]
+            except OSError:
+                continue
+            for i, a in enumerate(args[:-1]):
+                if a.endswith("/proton") and args[i + 1].startswith(("waitforexitandrun", "run")):
+                    found.append((d, a))
+                    break
+        chosen: Optional[tuple] = None
+        env: Dict[str, str] = {}
+        for d, path in found:
+            try:
+                with open(d + "/environ", "rb") as fh:
+                    cur = dict(x.decode("utf-8", "ignore").split("=", 1) for x in fh.read().split(b"\0") if b"=" in x)
+            except OSError:
+                cur = {}
+            if appid and appid in (cur.get("SteamAppId"), cur.get("SteamGameId")):
+                chosen, env = (d, path), cur
+                break
+            if chosen is None:
+                chosen, env = (d, path), cur
+        lines = []
+        if chosen:
+            pdir = os.path.dirname(chosen[1])
+            ver = _read(os.path.join(pdir, "version")).split()
+            lines.append(f"Proton in use: {os.path.basename(pdir)}" + (f" (build {ver[-1]})" if ver else ""))
+            keep = ("PROTON_", "DXVK_", "VKD3D_", "RADV_", "MESA_", "WINEDLLOVERRIDES", "WINE_", "MANGOHUD", "ENABLE_GAMESCOPE")
+            flags = [f"{k}={v[:80]}" for k, v in sorted(env.items()) if k.startswith(keep)][:20]
+            lines.append("Launch flags: " + (", ".join(flags) if flags else "none"))
+        else:
+            lines.append("Proton in use: not detected (native Linux game, or the process was not found)")
+        names = set()
+        h = self.home
+        for base in (f"{h}/.steam/steam/steamapps/common", f"{h}/.local/share/Steam/steamapps/common"):
+            names.update(os.path.basename(p) for p in glob.glob(base + "/Proton*"))
+        for base in (f"{h}/.steam/steam/compatibilitytools.d", f"{h}/.local/share/Steam/compatibilitytools.d", f"{h}/.steam/root/compatibilitytools.d"):
+            names.update(os.path.basename(p) for p in glob.glob(base + "/*") if os.path.isdir(p))
+        lines.append("Installed Proton versions: " + (", ".join(sorted(names)) if names else "unknown"))
+        return "\n".join(lines)
+
     async def sample(self, seconds: int, cancelled: Callable[[], bool]) -> Optional[str]:
         """Texto com média/mín/máx de cada métrica, ou None se for cancelado."""
         await asyncio.to_thread(self._discover)
