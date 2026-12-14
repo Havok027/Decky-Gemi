@@ -187,5 +187,19 @@ export const CSS_ALL = `
 .px-pick-drop { flex: 1; min-width: 0; }
 .px-glass-scope .px-pick .DialogButton.px-own { flex: none; width: 64px !important; min-width: 0 !important; margin: 0 !important; }
 
+/* ---- 0.3.0: seletor de IA e instalação ---- */
+.px-tabs { display: flex; gap: 4px; width: 100%; padding: 4px; box-sizing: border-box; border-radius: 16px;
+  background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+.px-glass-scope .px-tabs .DialogButton.px-own { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important;
+  height: 34px !important; margin: 0 !important; padding: 0 6px !important; background: transparent !important;
+  border: 2px solid transparent !important; border-radius: 12px !important; display: flex !important;
+  align-items: center !important; justify-content: center !important; }
+.px-glass-scope .px-tabs .DialogButton.px-own.px-on { background: #2b3340 !important; border-color: #4b6bff !important;
+  box-shadow: 0 0 10px rgba(75,107,255,.55) !important; }
+.px-glass-scope .px-tabs .DialogButton.px-own.gpfocus { background: #3b4554 !important; box-shadow: 0 0 0 2px #fff !important; }
+.px-ai-card { display: flex; flex-direction: column; gap: 8px; }
+.px-bar { height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.14); }
+.px-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4b6bff, #b45cff); transition: width 120ms linear; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

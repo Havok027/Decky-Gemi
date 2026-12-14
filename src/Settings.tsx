@@ -1,15 +1,16 @@
 import { FileSelectionType, openFilePicker } from "@decky/api";
-import { DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
+import { ConfirmModal, DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
+import ProviderBar from "./ProviderBar";
 import { importKey, setKey, setAutoswitch, setModel, setSearch, setStyle, testKey } from "./api";
 import { t } from "./i18n";
 import { GButton, Skin } from "./ui";
 import { modelLabel } from "./models";
-import type { ModelInfo } from "./types";
-import { changeLang, loadChat, notify as toast, useChat } from "./useChat";
+import type { ModelInfo, ProviderInfo } from "./types";
+import { changeLang, changeProvider, loadChat, notify as toast, useChat } from "./useChat";
 
 const FALLBACK: ModelInfo[] = [{ id: "gemini-3.8-flash", group: "best" }];
-const KEY_URL = "https://aistudio.google.com/apikey";
+const KEY_URL: Record<string, string> = { google: "https://aistudio.google.com/apikey", claude: "https://platform.claude.com/settings/keys" };
 
 /** Testa a conexão e avisa o resultado; devolve o código para o status na tela. */
 const check = async () => {
@@ -21,7 +22,7 @@ const check = async () => {
 
 const MASK = "********";
 
-function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onSaved: () => void; saved: boolean }) {
+function KeyModal({ closeModal, onSaved, saved, provider }: { closeModal?: () => void; onSaved: () => void; saved: boolean; provider: string }) {
   const [value, setValue] = useState(saved ? MASK : "");
   const save = async () => {
     if (!(await setKey(value))) return toast("BAD_KEY");
@@ -31,8 +32,8 @@ function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onS
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
-        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}>{t("help")}</div>
-        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL); }}>{t("getkey")}</GButton>
+        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}>{t(provider === "google" ? "help" : `help_${provider}`)}</div>
+        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL[provider]); }}>{t("getkey")}</GButton>
         <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value.replace(/^\*+/, ""))} />
         <div className="px-modal-actions">
           <GButton disabled={!value.trim() || value === MASK} onClick={() => void save()}>{t("save")}</GButton>
@@ -43,6 +44,15 @@ function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onS
   );
 }
 
+const uninstall = (p: ProviderInfo, done: () => void) =>
+  showModal(
+    <ConfirmModal
+      strTitle={t("aiUninstall", { name: p.name })}
+      strDescription={t("aiConfirm", { name: p.name })}
+      onOK={() => void changeProvider("uninstall", p.id).then(done).catch(() => toast("ERR"))}
+    />,
+  );
+
 export default function Settings() {
   const { langChoice } = useChat(); // refaz o desenho ao trocar de idioma
   const [hasKey, setHasKey] = useState(false);
@@ -52,9 +62,13 @@ export default function Settings() {
   const [models, setModels] = useState<ModelInfo[]>(FALLBACK);
   const [auto, setAuto] = useState(true);
   const [style, setStyleName] = useState("normal");
+  const [provider, setProviderId] = useState("google");
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
 
   const load = () =>
     void loadChat().then((s) => {
+      setProviderId(s.provider);
+      setProviders(s.providers);
       setHasKey(s.has_key);
       setSearchOn(s.search);
       setModelName(s.model);
@@ -66,6 +80,8 @@ export default function Settings() {
 
   const test = async () => setStatus(await check());
   const saved = () => { load(); void test(); };
+  const reload = () => { setStatus(null); load(); };
+  const current = providers.find((p) => p.id === provider);
 
   const pickIni = async () => {
     let path: string;
@@ -89,6 +105,35 @@ export default function Settings() {
     <div className="px-settings">
     <PanelSection>
       <PanelSectionRow>
+        <ProviderBar providers={providers} active={provider} onChange={reload} />
+      </PanelSectionRow>
+      {!hasKey && (
+        <PanelSectionRow>
+          <div className="px-hint">{t("keyhint")}</div>
+        </PanelSectionRow>
+      )}
+      {row(`${t("apikey")}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal onSaved={saved} saved={hasKey} provider={provider} />))}
+      {row(t("key"), () => void pickIni())}
+      {row(t("test"), () => void test())}
+      {status !== null && (
+        <PanelSectionRow>
+          <div className="px-hint">{t(status || "connected")}</div>
+        </PanelSectionRow>
+      )}
+      {row(`${t(provider === "google" ? "search" : "websearch")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
+      {provider === "google" && row(`${t("autoswitch")}: ${t(auto ? "on" : "off")}`, () => { setAuto(!auto); void setAutoswitch(!auto); })}
+      <PanelSectionRow>
+        <DropdownItem
+          key={provider}
+          label={t("model")}
+          layout="below"
+          rgOptions={models.map((m) => ({ data: m.id, label: modelLabel(m.id, m.group) }))}
+          selectedOption={model}
+          onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
+        />
+      </PanelSectionRow>
+      {current && provider !== "google" && row(t("aiUninstall", { name: current.name }), () => uninstall(current, reload))}
+      <PanelSectionRow>
         <div style={{ width: "100%" }}>
           <div className="px-label">{t("language")}</div>
           <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
@@ -111,30 +156,6 @@ export default function Settings() {
             ))}
           </Focusable>
         </div>
-      </PanelSectionRow>
-      {!hasKey && (
-        <PanelSectionRow>
-          <div className="px-hint">{t("keyhint")}</div>
-        </PanelSectionRow>
-      )}
-      {row(`${t("apikey")}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal onSaved={saved} saved={hasKey} />))}
-      {row(t("key"), () => void pickIni())}
-      {row(t("test"), () => void test())}
-      {status !== null && (
-        <PanelSectionRow>
-          <div className="px-hint">{t(status || "connected")}</div>
-        </PanelSectionRow>
-      )}
-      {row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
-      {row(`${t("autoswitch")}: ${t(auto ? "on" : "off")}`, () => { setAuto(!auto); void setAutoswitch(!auto); })}
-      <PanelSectionRow>
-        <DropdownItem
-          label={t("model")}
-          layout="below"
-          rgOptions={models.map((m) => ({ data: m.id, label: modelLabel(m.id, m.group) }))}
-          selectedOption={model}
-          onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
-        />
       </PanelSectionRow>
     </PanelSection>
     </div>

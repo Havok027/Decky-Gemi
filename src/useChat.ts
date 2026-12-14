@@ -1,8 +1,8 @@
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, cancelAsk, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
-import { lang, langSetting, saveLangSetting, t } from "./i18n";
+import { ask, cancelAsk, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot, setProvider, installProvider, uninstallProvider } from "./api";
+import { lang, langSetting, saveLangSetting, setAiName, t } from "./i18n";
 import type { Answers, ModelInfo, Msg } from "./types";
 
 const SPOILER_KEY = "decky-sage-nospoil";
@@ -12,7 +12,7 @@ function loadSpoiler(): boolean {
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", pendingThumb: "", game: "" };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", pendingThumb: "", game: "", audioOk: true };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -46,7 +46,8 @@ export const toggleGame = () => update({ useGame: !state.useGame });
 /** Sincroniza com o histórico salvo no backend. */
 export const loadChat = async () => {
   const saved = await getState();
-  update({ models: saved.models, autoswitch: saved.autoswitch, ...(state.pending ? {} : { messages: saved.history }) });
+  setAiName(saved.providers.find((p) => p.id === saved.provider)?.name ?? "Gemini");
+  update({ audioOk: saved.audio_ok, models: saved.models, autoswitch: saved.autoswitch, ...(state.pending ? {} : { messages: saved.history }) });
   return saved;
 };
 
@@ -94,6 +95,7 @@ const finishAudio = async () => {
 /** Começa ou encerra a gravação; o áudio só é enviado no botão Enviar. */
 export const toggleAudio = async () => {
   if (switching || state.pending) return;
+  if (!state.audioOk && !state.recording) { notify("NOAUDIO"); return; }
   switching = true;
   try {
     if (state.recording) await finishAudio();
@@ -351,6 +353,16 @@ export const clearChat = async () => {
   retry = null;
   fulls.clear();
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));
+};
+
+/** Troca, instala ou remove uma IA: para o que estiver em andamento e recarrega o estado. */
+export const changeProvider = async (action: "set" | "install" | "uninstall", id: string) => {
+  if (state.pending) await stopAsk();
+  if (state.recording || state.audio) await cancelAudio();
+  await (action === "set" ? setProvider : action === "install" ? installProvider : uninstallProvider)(id);
+  retry = null;
+  update({ quota: "" });
+  await loadChat();
 };
 
 export function useChat() {

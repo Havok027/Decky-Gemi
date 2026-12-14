@@ -1,6 +1,7 @@
 export const ROUTE = "/decky-sage/main";
 
 export interface Source { title: string; url: string }
+export interface ProviderInfo { id: string; name: string; installed: boolean }
 export interface ModelInfo { id: string; group: string }
 export interface Msg { role: "user" | "model" | "system"; sys?: { from: string; to: string }; text: string; sources?: Source[]; clip?: number; thumb?: string }
 

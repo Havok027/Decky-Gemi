@@ -1,7 +1,10 @@
 import { callable } from "@decky/api";
-import type { Msg, Source } from "./types";
+import type { Msg, ProviderInfo, Source } from "./types";
 
-export const getState = callable<[], { has_key: boolean; search: boolean; model: string; style: string; models: { id: string; group: string }[]; autoswitch: boolean; history: Msg[] }>("get_state");
+export const getState = callable<[], { has_key: boolean; search: boolean; model: string; style: string; models: { id: string; group: string }[]; autoswitch: boolean; provider: string; audio_ok: boolean; providers: ProviderInfo[]; history: Msg[] }>("get_state");
+export const setProvider = callable<[id: string], void>("set_provider");
+export const installProvider = callable<[id: string], boolean>("install_provider");
+export const uninstallProvider = callable<[id: string], boolean>("uninstall_provider");
 export const setSearch = callable<[on: boolean], void>("set_search");
 export const importKey = callable<[path: string], boolean>("import_key");
 export const clearHistory = callable<[], void>("clear_history");
