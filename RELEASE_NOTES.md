@@ -1,5 +1,7 @@
-# Decky-Gemi 0.1.21
+# Decky-Sage 0.2.0
 
-- Novo atalho 📊 Analisar desempenho: pergunta o problema (travando, FPS baixo, esquentando, bateria ou só otimizar) e o FPS que você vê, mede o aparelho por 20 s e envia ao Gemini para apontar o gargalo e sugerir ajustes e TDP.
-- Métricas lidas direto do sistema: uso de CPU/GPU, núcleo mais ocupado, clocks, temperaturas, fan, consumo, memória e bateria. Se houver log do MangoHud, usa também FPS médio e 1% low.
-- Pode fechar o menu durante a medição: avisa quando a análise ficar pronta.
+- O plugin agora se chama Decky-Sage (antes Decky-Gemi), preparado para outros modelos além do Gemini.
+- Na primeira execução, a chave, as configurações e o histórico do Decky-Gemi são copiados automaticamente.
+- Seletor de idioma em Configurações: automático, português, inglês ou espanhol; o Gemini também responde no idioma escolhido.
+- Opção de 120 FPS no questionário de configurações e no FPS visto na análise de desempenho.
+- READMEs em português, inglês e espanhol, com roadmap e capturas de tela.

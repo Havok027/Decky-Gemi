@@ -3,6 +3,7 @@ import base64
 import importlib
 import json
 import os
+import shutil
 import socket
 import ssl
 import sys
@@ -35,6 +36,7 @@ MODELS = [
     ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
 ]
 MODEL_IDS = [m for m, _ in MODELS]
+LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
              "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
              "ALWAYS state a suggested TDP in watts. If a metric is missing, say so. Keep it short.")
@@ -322,7 +324,7 @@ class Plugin:
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
-                  spoiler: bool = False, extra: str = "", metrics: int = 0) -> Dict[str, Any]:
+                  spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not cfg.get("key"):
             return {"error": "NO_KEY"}
@@ -345,6 +347,8 @@ class Plugin:
             parts.insert(0, {"text": extra[:4000]})
         if directive:
             parts.insert(0, {"text": directive})
+        if lang in LANGS:
+            parts.insert(0, {"text": f"[Reply language: {LANGS[lang]}.]"})
         if spoiler:
             parts.insert(0, {"text": "[Spoiler-free mode: do not reveal story, plot twists or unexplored content; give only gradual hints.]"})
         if game:
@@ -424,14 +428,28 @@ class Plugin:
         self._save(self._hist(), history[-40:])
         return reply
 
+    def _migrate(self) -> None:
+        """Primeira execução como Decky-Sage: traz chave, configurações e histórico da pasta do Decky-Gemi."""
+        try:
+            for new_dir, name in ((decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json"), (decky.DECKY_PLUGIN_RUNTIME_DIR, "history.json")):
+                new = os.path.join(new_dir, name)
+                old = os.path.join(os.path.dirname(new_dir.rstrip("/")), "Decky-Gemi", name)
+                if not os.path.exists(new) and os.path.isfile(old):
+                    os.makedirs(new_dir, exist_ok=True)
+                    shutil.copy2(old, new)
+                    decky.logger.info(f"Migrado do Decky-Gemi: {name}")
+        except Exception as err:  # a migração nunca impede o plugin de iniciar
+            decky.logger.warning(f"Migração do Decky-Gemi falhou: {err}")
+
     async def _main(self):
+        self._migrate()
         if self._shot:
             self._shot.discard()  # sobra de uma sessão anterior
         if self._metrics:
             self._metrics.home = getattr(decky, "DECKY_USER_HOME", "")
-        decky.logger.info("Decky-Gemi iniciado")
+        decky.logger.info("Decky-Sage iniciado")
 
     async def _unload(self):
         await self.cancel_audio()
         await self.discard_shot()
-        decky.logger.info("Decky-Gemi encerrado")
+        decky.logger.info("Decky-Sage encerrado")

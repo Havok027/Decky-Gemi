@@ -1,11 +1,11 @@
 {
-  "name": "Decky-Gemi",
+  "name": "Decky-Sage",
   "author": "Havok027",
   "flags": [],
   "api_version": 1,
   "publish": {
     "tags": ["tools"],
-    "description": "Pesquisa com Gemini no SteamOS",
+    "description": "Assistente de IA para jogos no SteamOS",
     "image": "https://opengraph.githubassets.com/1/SteamDeckHomebrew/PluginLoader"
   }
 }
