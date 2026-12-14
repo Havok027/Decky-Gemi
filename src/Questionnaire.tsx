@@ -9,7 +9,7 @@ const KEY = "decky-gemi-answers";
 const horizontal = { "flow-children": "horizontal" } as any;
 
 /** Últimas respostas (ou o padrão na primeira vez). */
-const loadAnswers = (): Answers => {
+export const loadAnswers = (): Answers => {
   try {
     return { ...DEFAULT_ANSWERS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
   } catch {
@@ -21,12 +21,12 @@ const saveAnswers = (a: Answers) => {
   try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { /* sem armazenamento */ }
 };
 
-function Row<T extends string | number | boolean>({ label, value, options, onPick }:
-  { label: string; value: T; options: Array<[T, string]>; onPick: (v: T) => void }) {
+export function Row<T extends string | number | boolean>({ label, value, options, onPick, cols }:
+  { label: string; value: T; options: Array<[T, string]>; onPick: (v: T) => void; cols?: "g2" | "g3" }) {
   return (
     <div className="px-qz-row">
       <div className="px-label">{label}</div>
-      <Focusable className="px-btnrow" {...horizontal}>
+      <Focusable className={`px-btnrow${cols ? ` ${cols}` : ""}`} {...horizontal}>
         {options.map(([v, text]) => (
           <GButton key={String(v)} on={v === value} onClick={() => onPick(v)}>{v === value ? "● " : ""}{text}</GButton>
         ))}

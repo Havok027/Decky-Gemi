@@ -191,9 +191,9 @@ export const listen = async (key: number) => {
   if (!ok) notify("PLAY");
 };
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string }
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number }
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string }
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number }
 
 let run = 0;
 let retry: { out: Outgoing; keepDraft: boolean } | null = null;
@@ -217,7 +217,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "");
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0);
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.error !== "CANCELLED") notify(r.error, r.code);
@@ -298,6 +298,24 @@ let device = "";
 export const deviceName = async (): Promise<string> => {
   if (!device) device = (await getDevice().catch(() => "")) || "Steam Deck";
   return device;
+};
+
+const SYMPTOM: Record<string, string> = {
+  "1": "stuttering", "2": "low FPS", "3": "overheating", "4": "battery drain", "5": "no specific problem, just optimize",
+};
+
+/** Mede o aparelho por 20 s (no backend) e manda ao Gemini para apontar gargalos. */
+export const analyzePerformance = async (sym: string, seen: number, a: Answers) => {
+  if (state.pending || state.shooting || state.recording) return;
+  const dev = await deviceName();
+  const game = state.game;
+  const line = `📊 ${t("perfAsk", { game, device: dev })} · ${t(`sym${sym}`)}${seen ? ` · ${seen} fps` : ""} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}`;
+  const base = a.fg ? Math.round(a.fps / 2) : a.fps;
+  const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. `
+    + `Setup: render resolution ${a.res}, target FPS ${a.fps}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
+    + `FSR 4 mod ${a.fsr ? "yes" : "no"}, priority ${PRIO[a.prio]}. FPS the user sees: ${seen || "unknown"}.`;
+  notify("collecting");
+  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20 }, true);
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
