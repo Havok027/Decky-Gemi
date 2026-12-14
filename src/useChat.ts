@@ -20,7 +20,7 @@ const update = (patch: Partial<typeof state>) => {
 };
 
 export const notify = (key: string, code?: number) =>
-  toaster.toast({ title: t("app"), body: t(key) + (key === "ERR" && code ? ` (${code})` : "") });
+  toaster.toast({ title: t("app"), body: t(key) + ((key === "ERR" || key === "BUSY") && code ? ` (${code})` : "") });
 export const runningGame = (): string => Router.MainRunningApp?.display_name ?? "";
 export const runningAppId = (): string => String(Router.MainRunningApp?.appid ?? "");
 export const setDraft = (draft: string) => update({ draft });

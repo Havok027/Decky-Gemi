@@ -1,6 +1,7 @@
 import { FileSelectionType, openFilePicker } from "@decky/api";
 import { ConfirmModal, DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
+import ClaudeSetup from "./ClaudeSetup";
 import ProviderBar from "./ProviderBar";
 import { importKey, setKey, setAutoswitch, setModel, setSearch, setStyle, testKey } from "./api";
 import { t } from "./i18n";
@@ -10,7 +11,7 @@ import type { ModelInfo, ProviderInfo } from "./types";
 import { changeLang, changeProvider, loadChat, notify as toast, useChat } from "./useChat";
 
 const FALLBACK: ModelInfo[] = [{ id: "gemini-3.8-flash", group: "best" }];
-const KEY_URL: Record<string, string> = { google: "https://aistudio.google.com/apikey", claude: "https://platform.claude.com/settings/keys" };
+const KEY_URL = "https://aistudio.google.com/apikey";
 
 /** Testa a conexão e avisa o resultado; devolve o código para o status na tela. */
 const check = async () => {
@@ -22,7 +23,7 @@ const check = async () => {
 
 const MASK = "********";
 
-function KeyModal({ closeModal, onSaved, saved, provider }: { closeModal?: () => void; onSaved: () => void; saved: boolean; provider: string }) {
+function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onSaved: () => void; saved: boolean }) {
   const [value, setValue] = useState(saved ? MASK : "");
   const save = async () => {
     if (!(await setKey(value))) return toast("BAD_KEY");
@@ -32,8 +33,8 @@ function KeyModal({ closeModal, onSaved, saved, provider }: { closeModal?: () =>
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
-        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}>{t(provider === "google" ? "help" : `help_${provider}`)}</div>
-        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL[provider]); }}>{t("getkey")}</GButton>
+        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}>{t("help")}</div>
+        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL); }}>{t("getkey")}</GButton>
         <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value.replace(/^\*+/, ""))} />
         <div className="px-modal-actions">
           <GButton disabled={!value.trim() || value === MASK} onClick={() => void save()}>{t("save")}</GButton>
@@ -107,13 +108,17 @@ export default function Settings() {
       <PanelSectionRow>
         <ProviderBar providers={providers} active={provider} onChange={reload} />
       </PanelSectionRow>
-      {!hasKey && (
-        <PanelSectionRow>
-          <div className="px-hint">{t("keyhint")}</div>
-        </PanelSectionRow>
+      {provider === "claude" ? <ClaudeSetup onChange={reload} /> : (
+        <>
+          {!hasKey && (
+            <PanelSectionRow>
+              <div className="px-hint">{t("keyhint")}</div>
+            </PanelSectionRow>
+          )}
+          {row(`${t("apikey")}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal onSaved={saved} saved={hasKey} />))}
+          {row(t("key"), () => void pickIni())}
+        </>
       )}
-      {row(`${t("apikey")}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal onSaved={saved} saved={hasKey} provider={provider} />))}
-      {row(t("key"), () => void pickIni())}
       {row(t("test"), () => void test())}
       {status !== null && (
         <PanelSectionRow>

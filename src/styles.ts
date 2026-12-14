@@ -62,7 +62,7 @@ export const CSS_ALL = `
   letter-spacing: 1px; pointer-events: none; z-index: 1; }
 
 /* ---- chat no menu rápido ---- */
-.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 0 16px; box-sizing: border-box; overflow: hidden; }
+.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 0 10px; box-sizing: border-box; overflow: hidden; }
 .px-list { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; padding: 4px 4px 4px 2px; }
 .px-list::-webkit-scrollbar { display: block; width: 6px; }
 .px-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.4); border-radius: 3px; }
@@ -197,6 +197,7 @@ export const CSS_ALL = `
 .px-glass-scope .px-tabs .DialogButton.px-own.px-on { background: #2b3340 !important; border-color: #4b6bff !important;
   box-shadow: 0 0 10px rgba(75,107,255,.55) !important; }
 .px-glass-scope .px-tabs .DialogButton.px-own.gpfocus { background: #3b4554 !important; box-shadow: 0 0 0 2px #fff !important; }
+.px-cl-log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
 .px-ai-card { display: flex; flex-direction: column; gap: 8px; }
 .px-bar { height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.14); }
 .px-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4b6bff, #b45cff); transition: width 120ms linear; }

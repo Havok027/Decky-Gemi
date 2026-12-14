@@ -57,7 +57,7 @@ export default function QamPanel() {
         setHeight(Math.max(320, Math.floor(win.innerHeight - rect.top - 40))); // 40 = rodapé do Steam
         return;
       }
-      // Corrige nos dois sentidos: encosta a base na borda inferior do painel, sem sobrar rolagem.
+      // Uma única correção, nos dois sentidos, limitada a 80 px: encosta a base na borda do painel sem oscilar.
       let limit = win.innerHeight - 40;
       let used = rect.bottom;
       if (scroller) {
@@ -65,15 +65,15 @@ export default function QamPanel() {
         const pad = parseFloat(win.getComputedStyle(scroller).paddingBottom) || 0;
         limit = Math.min(limit, sr.top + scroller.clientHeight - pad);
         used = Math.max(rect.bottom, ...Array.from(scroller.children, (c) => c.getBoundingClientRect().bottom));
+        scroller.style.overflowY = "hidden";
       }
-      const delta = Math.round(limit - used);
+      const delta = Math.max(-80, Math.min(80, Math.round(limit - used)));
       if (Math.abs(delta) > 1) setHeight((h) => Math.max(320, h + delta));
-      if (pass === 4 && scroller) scroller.style.overflowY = "hidden";
     };
     const run = () => {
       timers.forEach(clearTimeout);
       timers.length = 0;
-      [350, 600, 850, 1100, 1500].forEach((ms, i) => timers.push(setTimeout(() => fit(i), ms))); // depois da animação de abertura
+      [350, 1100].forEach((ms, i) => timers.push(setTimeout(() => fit(i), ms))); // depois da animação de abertura
     };
     run();
     win?.addEventListener("resize", run);

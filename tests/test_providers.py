@@ -31,23 +31,23 @@ class ProviderTest(unittest.TestCase):
         run(plugin.set_key("g" * 30))
         run(plugin.install_provider("claude"))
         state = run(plugin.get_state())
-        self.assertEqual((state["provider"], state["has_key"]), ("claude", False))
-        run(plugin.set_key("c" * 30))
+        self.assertEqual(state["provider"], "claude")  # sem chave: o Claude é local
         run(plugin.uninstall_provider("claude"))
         state = run(plugin.get_state())
         self.assertEqual((state["provider"], state["has_key"]), ("google", True))
         with open(plugin._cfg(), encoding="utf-8") as fh:
-            self.assertNotIn("c" * 30, json.dumps(json.load(fh)))
+            self.assertNotIn("claude", json.load(fh).get("installed", []))
 
-    def test_claude_messages(self):
+    def test_claude_input(self):
         import claude
 
-        messages = claude.to_messages([
-            {"role": "model", "parts": [{"text": "solta"}]},
-            {"role": "user", "parts": [{"text": "oi"}, {"inlineData": {"mimeType": "image/png", "data": "AA"}}]},
+        blocks = claude.build_input([
+            {"role": "user", "parts": [{"text": "oi"}]},
+            {"role": "model", "parts": [{"text": "olá"}]},
+            {"role": "user", "parts": [{"text": "e isto?"}, {"inlineData": {"mimeType": "image/png", "data": "AA"}}]},
         ])
-        self.assertEqual(len(messages), 1)
-        self.assertEqual([b["type"] for b in messages[0]["content"]], ["text", "image"])
+        self.assertEqual([b["type"] for b in blocks], ["text", "text", "image"])
+        self.assertIn("User: oi", blocks[0]["text"])
 
 
 if __name__ == "__main__":
