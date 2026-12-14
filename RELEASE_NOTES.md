@@ -1,5 +1,4 @@
-# Decky-Sage 0.2.1
+# Decky-Sage 0.2.2
 
-- Menu rápido encaixado na altura exata do painel: sem folga de rolagem, só o chat rola, e o início dos botões não fica mais cortado.
-- Letras 1 ponto menores.
-- O Gemini agora recebe o Proton em uso pelo jogo (versão e flags de lançamento) e as versões instaladas, na análise de desempenho e em Melhores configurações, e recomenda o melhor Proton.
+- A base do menu rápido (Limpar, campo, Áudio/Print/Enviar e assinatura) agora encosta na borda inferior do painel, dando todo o espaço sobrando ao chat.
+- O encaixe de altura passou a corrigir nos dois sentidos: cresce quando sobra espaço e encolhe quando sobra rolagem.
