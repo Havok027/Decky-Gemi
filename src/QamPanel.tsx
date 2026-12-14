@@ -38,20 +38,40 @@ export default function QamPanel() {
   useEffect(() => {
     if (!visible) return;
     void loadChat().catch(() => notify("ERR"));
-    // Ocupa todo o QAM: o chat cresce e a base fica colada embaixo. A janela certa é a do próprio elemento.
-    const measure = () => {
+    // Ocupa todo o QAM e elimina a folga: encaixa na altura e trava a rolagem do painel do Decky.
+    const el0 = root.current;
+    const win = el0?.ownerDocument.defaultView;
+    let scroller: HTMLElement | null = null;
+    for (let p = el0?.parentElement ?? null; p && win; p = p.parentElement) {
+      const o = win.getComputedStyle(p).overflowY;
+      if (o === "auto" || o === "scroll") { scroller = p; break; }
+    }
+    const before = scroller?.style.overflowY ?? "";
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const fit = (pass: number) => {
       const el = root.current;
-      const win = el?.ownerDocument.defaultView;
       if (!el || !win) return;
-      const free = win.innerHeight - el.getBoundingClientRect().top - 44; // rodapé do Steam
-      setHeight(Math.max(320, Math.floor(free)));
+      if (scroller) scroller.scrollTop = 0;
+      if (pass === 0) {
+        const free = win.innerHeight - el.getBoundingClientRect().top - 44; // rodapé do Steam
+        setHeight(Math.max(320, Math.floor(free)));
+      } else if (scroller) {
+        const extra = scroller.scrollHeight - scroller.clientHeight; // o que ainda sobra para rolar
+        if (extra > 1) setHeight((h) => Math.max(320, h - extra));
+        if (pass === 3) scroller.style.overflowY = "hidden";
+      }
     };
-    const timers = [350, 900].map((ms) => setTimeout(measure, ms)); // depois da animação de abertura
-    const win = root.current?.ownerDocument.defaultView;
-    win?.addEventListener("resize", measure);
+    const run = () => {
+      timers.forEach(clearTimeout);
+      timers.length = 0;
+      [350, 700, 1000, 1400].forEach((ms, i) => timers.push(setTimeout(() => fit(i), ms))); // depois da animação de abertura
+    };
+    run();
+    win?.addEventListener("resize", run);
     return () => {
       timers.forEach(clearTimeout);
-      win?.removeEventListener("resize", measure);
+      win?.removeEventListener("resize", run);
+      if (scroller) scroller.style.overflowY = before;
     };
   }, [visible, view]);
 

@@ -6,9 +6,9 @@ export const CSS_ALL = `
 .px-qam { --px-h: 34px; }
 .px-panel { background: linear-gradient(180deg, var(--px-s1), var(--px-s2)); border: 1px solid var(--px-line);
   border-radius: 14px; padding: 14px; box-shadow: 0 6px 16px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05); }
-.px-title { font-size: 16px; font-weight: 700; margin-right: 8px; }
-.px-label { font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
-.px-hint { padding: 6px 14px 12px; opacity: .7; font-size: 13px; }
+.px-title { font-size: 15px; font-weight: 700; margin-right: 8px; }
+.px-label { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
+.px-hint { padding: 6px 14px 12px; opacity: .7; font-size: 12px; }
 
 /* ---- layout ---- */
 .px-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -33,7 +33,7 @@ export const CSS_ALL = `
 .px-qam .px-own { margin: 6px 0 !important; width: 100% !important; }
 .px-own svg { font-size: 13px; opacity: .85; flex: none; }
 .px-full .px-own { width: auto !important; min-width: 0 !important; height: auto !important; min-height: 30px; margin: 0 !important;
-  padding: 2px 12px !important; font-size: 12px !important; }
+  padding: 2px 12px !important; font-size: 11px !important; }
 .px-modal .px-own.px-opt { min-height: var(--px-h); height: auto; padding: 8px 14px; white-space: normal;
   justify-content: flex-start; text-align: left; border-radius: var(--px-r); }
 .px-glow { background: linear-gradient(#171a33, #171a33) padding-box, linear-gradient(90deg, #4b6bff, #b45cff) border-box !important;
@@ -62,19 +62,19 @@ export const CSS_ALL = `
   letter-spacing: 1px; pointer-events: none; z-index: 1; }
 
 /* ---- chat no menu rápido ---- */
-.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 10px; box-sizing: border-box; overflow: hidden; }
+.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 0 16px; box-sizing: border-box; overflow: hidden; }
 .px-list { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; padding: 4px 4px 4px 2px; }
 .px-list::-webkit-scrollbar { display: block; width: 6px; }
 .px-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.4); border-radius: 3px; }
 .px-msg { display: flex; align-items: flex-start; gap: 6px; }
 .px-msg.user { justify-content: flex-end; }
 .px-bot { flex: none; margin-top: 8px; opacity: .8; }
-.px-bubble { max-width: 88%; min-width: 0; padding: 8px 10px; border-radius: 14px; font-size: 13px; line-height: 1.35;
+.px-bubble { max-width: 88%; min-width: 0; padding: 8px 10px; border-radius: 14px; font-size: 12px; line-height: 1.35;
   white-space: pre-wrap; overflow-wrap: anywhere; background: rgba(124,92,255,.28); border: 1px solid var(--px-line); }
 .px-msg.user .px-bubble { background: linear-gradient(135deg, #4b6bff, #6a55e8); }
 .px-controls { display: flex; flex-direction: column; gap: 6px; }
-.px-chat .px-controls .px-own { margin: 0 !important; font-size: 13px; }
-.px-chat .px-bubble .px-own { margin: 6px 0 0 !important; height: auto !important; font-size: 12px; }
+.px-chat .px-controls .px-own { margin: 0 !important; font-size: 12px; }
+.px-chat .px-bubble .px-own { margin: 6px 0 0 !important; height: auto !important; font-size: 11px; }
 .px-input { position: relative; }
 .px-input input { padding-right: 14px !important; }
 .px-input-icons { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; gap: 12px; opacity: .8; }
@@ -94,12 +94,12 @@ export const CSS_ALL = `
 .px-glass-scope .px-msg.user .px-bubble { background: #1e3a5f; }
 .px-input, .px-wave { min-height: 40px; }
 .px-wave { display: flex; align-items: center; gap: 6px; height: 40px; box-sizing: border-box; flex: none; padding: 0 4px 0 10px;
-  border-radius: 10px; background: #1f252f; border: 1px solid rgba(255,255,255,.14); font-size: 12px; white-space: nowrap; }
+  border-radius: 10px; background: #1f252f; border: 1px solid rgba(255,255,255,.14); font-size: 11px; white-space: nowrap; }
 .px-wave em { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #f0525f; }
 .px-wave b { color: #ff8b94; font-weight: 500; }
 .px-wave span { flex: none; width: 42px; height: 24px; display: flex; align-items: center; gap: 2px; }
 .px-wave i { flex: 1; height: 100%; border-radius: 2px; background: #67d4f0; transform: scaleY(.1); transition: transform 60ms linear; }
-.px-wave small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #cbd5e1; font-size: 12px; }
+.px-wave small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #cbd5e1; font-size: 11px; }
 .px-glass-scope .px-wave .DialogButton.px-own { width: 32px !important; min-width: 0 !important; height: 32px !important;
   min-height: 0 !important; padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important; flex: none !important; }
 .px-chatbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -126,13 +126,13 @@ export const CSS_ALL = `
 .px-msg-thumb { display: block; width: 96px; max-width: 100%; border-radius: 8px; margin-bottom: 6px; border: 1px solid rgba(255,255,255,.2); }
 .px-quick { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.04);
   border: 1px solid rgba(255,255,255,.12); }
-.px-quick-title { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: .85; padding: 0 2px 2px; min-width: 0; }
+.px-quick-title { display: flex; align-items: center; gap: 8px; font-size: 11px; opacity: .85; padding: 0 2px 2px; min-width: 0; }
 .px-quick-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .px-glass-scope .px-quick .DialogButton.px-own { height: auto !important; min-height: 34px !important; margin: 0 !important;
-  padding: 6px 10px !important; justify-content: flex-start !important; text-align: left; white-space: normal !important; font-size: 13px; }
+  padding: 6px 10px !important; justify-content: flex-start !important; text-align: left; white-space: normal !important; font-size: 12px; }
 .px-q { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.px-q-t { font-size: 15px; font-weight: 700; }
-.px-sub { display: block; font-size: 12px; opacity: .72; line-height: 1.25; }
+.px-q-t { font-size: 14px; font-weight: 700; }
+.px-sub { display: block; font-size: 11px; opacity: .72; line-height: 1.25; }
 .px-glass-scope .px-quick .DialogButton.px-own.px-on { justify-content: center !important; }
 
 /* ---- 0.1.13: tela cheia, foto clicável ---- */
@@ -140,7 +140,7 @@ export const CSS_ALL = `
 .px-msg-thumb-btn.gpfocus, .px-msg-thumb-btn:focus-visible { box-shadow: 0 0 0 2px #fff !important; }
 .px-full .px-full-chat { flex: 1; min-height: 0; }
 .px-full .px-list { padding: 4px 12px; }
-.px-full .px-bubble { max-width: 68%; font-size: 15px; line-height: 1.45; padding: 10px 14px; }
+.px-full .px-bubble { max-width: 68%; font-size: 14px; line-height: 1.45; padding: 10px 14px; }
 .px-full .px-msg-thumb { width: 220px; }
 .px-full .px-quick { max-width: 560px; }
 .px-full .px-input > div:not(.px-chip) { flex: 1 1 auto; min-width: 0; }
@@ -152,7 +152,7 @@ export const CSS_ALL = `
 /* ---- 0.1.16: selo do jogo, atalhos recolhidos e compositor ---- */
 .px-badge-row { display: flex; justify-content: center; padding: 2px 0 6px; }
 .px-badge-row .px-badge { display: inline-flex; align-items: center; gap: 8px; padding: 4px 16px; border-radius: 999px;
-  background: rgba(32,120,110,.55); border: 1px solid rgba(94,234,212,.45); font-weight: 700; font-size: 14px; color: #e8fffb; }
+  background: rgba(32,120,110,.55); border: 1px solid rgba(94,234,212,.45); font-weight: 700; font-size: 13px; color: #e8fffb; }
 .px-full .px-badge-row { padding: 0; }
 .px-composer { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 18px;
   background: rgba(14,20,30,.55); border: 1px solid rgba(255,255,255,.2); }
@@ -181,7 +181,7 @@ export const CSS_ALL = `
 
 /* ---- 0.1.20: mensagens do sistema e troca de modelo ---- */
 .px-msg.system { justify-content: center; }
-.px-sys { max-width: 94%; padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.35; text-align: center;
+.px-sys { max-width: 94%; padding: 8px 10px; border-radius: 12px; font-size: 11px; line-height: 1.35; text-align: center;
   background: rgba(255,255,255,.07); border: 1px dashed rgba(255,255,255,.3); color: #cbd5e1; overflow-wrap: anywhere; }
 .px-pick { display: flex; align-items: center; gap: 8px; margin-top: 6px; text-align: left; }
 .px-pick-drop { flex: 1; min-width: 0; }

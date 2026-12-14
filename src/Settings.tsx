@@ -31,7 +31,7 @@ function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onS
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
-        <div style={{ whiteSpace: "pre-line", fontSize: 13, opacity: 0.85 }}>{t("help")}</div>
+        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}>{t("help")}</div>
         <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URL); }}>{t("getkey")}</GButton>
         <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value.replace(/^\*+/, ""))} />
         <div className="px-modal-actions">

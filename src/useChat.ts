@@ -22,6 +22,7 @@ const update = (patch: Partial<typeof state>) => {
 export const notify = (key: string, code?: number) =>
   toaster.toast({ title: t("app"), body: t(key) + (key === "ERR" && code ? ` (${code})` : "") });
 export const runningGame = (): string => Router.MainRunningApp?.display_name ?? "";
+export const runningAppId = (): string => String(Router.MainRunningApp?.appid ?? "");
 export const setDraft = (draft: string) => update({ draft });
 let poller: ReturnType<typeof setInterval> | undefined;
 const pollGame = () => {
@@ -198,7 +199,7 @@ export const listen = async (key: number) => {
   if (!ok) notify("PLAY");
 };
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number }
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number; proton?: boolean }
 
 interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number }
 
@@ -224,7 +225,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang());
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), out.proton ? runningAppId() : "", !!out.proton);
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.error !== "CANCELLED") notify(r.error, r.code);
@@ -322,7 +323,7 @@ export const analyzePerformance = async (sym: string, seen: number, a: Answers) 
     + `Setup: render resolution ${a.res}, target FPS ${a.fps}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
     + `FSR 4 mod ${a.fsr ? "yes" : "no"}, priority ${PRIO[a.prio]}. FPS the user sees: ${seen || "unknown"}.`;
   notify("collecting");
-  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20 }, true);
+  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20, proton: true }, true);
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
@@ -340,7 +341,7 @@ export const askSettings = async (a: Answers) => {
       : "Frame generation: no. ")
     + `FSR 4 mod: ${a.fsr ? "yes, the user has it enabled" : "no"}. Priority: ${PRIO[a.prio]}. `
     + "Recommend in-game graphics settings and the FPS limit, and ALWAYS state a suggested TDP in watts. Keep it short.]";
-  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra }, true);
+  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, proton: true }, true);
 };
 
 export const clearChat = async () => {
