@@ -48,6 +48,7 @@ jobs:
           done
           if [ -f gitignore.txt ]; then mv -f gitignore.txt .gitignore; fi
           rm -f build.yml
+          rm -f claude.py claude_setup.py envutil.py ClaudeSetup.tsx src/ClaudeSetup.tsx THIRD_PARTY_NOTICES.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
