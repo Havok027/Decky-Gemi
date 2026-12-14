@@ -20,6 +20,10 @@ if PLUGIN_DIR not in sys.path:
     sys.path.insert(0, PLUGIN_DIR)
 
 
+import providers  # noqa: E402
+from ai_http import error_body  # noqa: E402
+
+
 def optional(module: str, name: str) -> Any:
     """Recurso isolado: se falhar ao carregar, o chat continua funcionando."""
     try:
@@ -28,14 +32,6 @@ def optional(module: str, name: str) -> Any:
         decky.logger.error(f"Módulo {module} indisponível: {err}")
         return None
 
-DEFAULT_MODEL = "gemini-3.8-flash"
-# Ordem de troca automática: melhores para jogos primeiro (visão + resposta rápida), depois leves, depois antigos.
-MODELS = [
-    ("gemini-3.8-flash", "best"), ("gemini-3.7-flash", "best"), ("gemini-3.6-flash", "best"), ("gemini-3.5-flash", "best"),
-    ("gemini-3.5-flash-lite", "fast"), ("gemini-3.1-flash-lite", "fast"),
-    ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
-]
-MODEL_IDS = [m for m, _ in MODELS]
 PROTON_TAIL = ("Also recommend the best Proton version for this game (installed or one to install), given the detected one "
                "and its launch flags, and say it comes from your general knowledge, not live ProtonDB data.")
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
@@ -43,10 +39,8 @@ PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or pow
              "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
              "ALWAYS state a suggested TDP in watts. If a metric is missing, say so. Keep it short.")
 DEAD: Dict[str, float] = {}  # só na memória: modelo -> até quando fica fora da fila (zera ao reiniciar)
-URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 SYSTEM = ("You are a concise research assistant on a Steam Deck. Answer in the user's "
           "language, in short plain text without Markdown. Say when you are unsure.")
-CA_FILE = "/etc/ssl/certs/ca-certificates.crt"
 
 
 def parse_ini(text: str) -> Dict[str, str]:
@@ -54,36 +48,12 @@ def parse_ini(text: str) -> Dict[str, str]:
     for line in text.splitlines():
         name, sep, value = line.strip().partition("=")
         name = name.strip().upper()
-        if sep and name in ("GEMINI_API_KEY", "GEMINI_MODEL"):
+        if sep and name in {n for p in providers.PROVIDERS.values() for n in (p.ini_key, p.ini_model)}:
             out[name] = value.strip().strip("\"'")
     return out
 
 
-def parse_reply(data: Dict[str, Any]) -> Dict[str, Any]:
-    cand = (data.get("candidates") or [{}])[0]
-    parts = (cand.get("content") or {}).get("parts") or []
-    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-    sources: List[Dict[str, str]] = []
-    for chunk in (cand.get("groundingMetadata") or {}).get("groundingChunks") or []:
-        web = chunk.get("web") or {}
-        url = web.get("uri", "")
-        if url.startswith("https://") and all(s["url"] != url for s in sources):
-            sources.append({"title": web.get("title") or url, "url": url})
-    return {"text": text, "sources": sources[:5]}
-
-
-def ssl_context() -> ssl.SSLContext:
-    return ssl.create_default_context(cafile=CA_FILE if os.path.isfile(CA_FILE) else None)
-
-
-def check_model(key: str, model: str) -> None:
-    req = urllib.request.Request(URL.format(model).split(":generateContent")[0], headers={"x-goog-api-key": key})
-    with urllib.request.urlopen(req, timeout=20, context=ssl_context()):
-        pass
-
-
 GEN = {"n": 0}  # cada pergunta nova ou parada invalida a anterior
-FAST = {"on": True}  # pensamento mínimo; desliga sozinho se o modelo recusar
 
 
 STYLES = {
@@ -92,72 +62,21 @@ STYLES = {
 }
 
 
-def call_gemini(key: str, model: str, contents: list, search: bool, tokens: int = 1024) -> Dict[str, Any]:
-    body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": SYSTEM}]}, "contents": contents}
-    if search:
-        body["tools"] = [{"google_search": {}}]
-    for fast in ((True, False) if FAST["on"] else (False,)):
-        if fast:
-            body["generationConfig"] = {"thinkingConfig": {"thinkingBudget": 0}, "maxOutputTokens": tokens}
-        else:
-            body.pop("generationConfig", None)
-        req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
-                                     headers={"Content-Type": "application/json", "x-goog-api-key": key})
-        try:
-            with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as res:
-                return parse_reply(json.load(res))
-        except urllib.error.HTTPError as err:
-            if not (fast and err.code == 400):
-                raise
-            FAST["on"] = False  # o modelo não aceita; tenta sem e lembra
-    raise ValueError("sem resposta")
-
-
-def _body(err: urllib.error.HTTPError) -> str:
-    """Corpo do erro HTTP (lido uma vez e guardado)."""
-    if not hasattr(err, "body_text"):
-        try:
-            err.body_text = err.read().decode("utf-8", "ignore")  # type: ignore[attr-defined]
-        except Exception:
-            err.body_text = ""  # type: ignore[attr-defined]
-    return err.body_text  # type: ignore[attr-defined]
-
-
-def pacific_midnight(now: float) -> float:
-    """Próxima meia-noite do Pacífico, quando a cota diária do Google zera."""
-    try:
-        from datetime import datetime, timedelta
-        from zoneinfo import ZoneInfo
-        local = datetime.fromtimestamp(now, ZoneInfo("America/Los_Angeles"))
-        return (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-    except Exception:
-        return ((now + 8 * 3600) // 86400 + 1) * 86400 - 8 * 3600
-
-
-def dead_until(body: str, now: float) -> float:
-    low = body.lower()
-    if "perday" in low or "per day" in low or "limit: 0" in low:
-        return pacific_midnight(now)
-    if "perminute" in low or "per minute" in low:
-        return now + 65
-    return now + 600
-
-
-def start_model(cfg: Dict[str, Any]) -> str:
+def start_model(cfg: Dict[str, Any], prov: providers.Provider) -> str:
     """Modelo escolhido primeiro; se estiver sem cota, o próximo da fila que ainda funciona."""
-    pref = cfg.get("model", DEFAULT_MODEL)
-    if not cfg.get("autoswitch", True):
+    pref = providers.settings(cfg, prov).get("model", prov.module.DEFAULT_MODEL)
+    if not (prov.autoswitch and cfg.get("autoswitch", True)):
         return pref
     now = time.time()
-    for m in [pref] + [x for x in MODEL_IDS if x != pref]:
+    for m in [pref] + [x for x in prov.model_ids if x != pref]:
         if DEAD.get(m, 0) <= now:
             return m
     return pref
 
 
-def next_model(current: str) -> str:
+def next_model(current: str, ids: Any) -> str:
     now = time.time()
-    return next((m for m in MODEL_IDS if m != current and DEAD.get(m, 0) <= now), "")
+    return next((m for m in ids if m != current and DEAD.get(m, 0) <= now), "")
 
 
 def _timed_out(err: BaseException) -> bool:
@@ -165,18 +84,18 @@ def _timed_out(err: BaseException) -> bool:
     return isinstance(reason, (TimeoutError, socket.timeout))
 
 
-def call_retry(*args: Any) -> Dict[str, Any]:
-    """Uma nova tentativa nos erros temporários: 500/503 do Google ou falha de rede rápida (não timeout)."""
+def call_retry(call: Any, *args: Any) -> Dict[str, Any]:
+    """Uma nova tentativa nos erros temporários: 500/503/529 ou falha de rede rápida (não timeout)."""
     try:
-        return call_gemini(*args)
+        return call(*args)
     except urllib.error.HTTPError as err:
-        if err.code not in (500, 503):
+        if err.code not in (500, 503, 529):
             raise
     except (urllib.error.URLError, ConnectionError, ssl.SSLError) as err:
         if _timed_out(err):
             raise
     time.sleep(2)
-    return call_gemini(*args)
+    return call(*args)
 
 
 class Plugin:
@@ -255,10 +174,44 @@ class Plugin:
 
     async def get_state(self) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
-        return {"has_key": bool(cfg.get("key")), "search": cfg.get("search", False),
-                "model": cfg.get("model", DEFAULT_MODEL), "style": cfg.get("style", "normal"),
-                "models": [{"id": m, "group": g} for m, g in MODELS], "autoswitch": cfg.get("autoswitch", True),
+        prov = providers.current(cfg)
+        own = providers.settings(cfg, prov)
+        have = providers.installed(cfg)
+        return {"has_key": bool(own.get("key")), "search": own.get("search", False),
+                "model": own.get("model", prov.module.DEFAULT_MODEL), "style": cfg.get("style", "normal"),
+                "models": [{"id": m, "group": g} for m, g in prov.module.MODELS], "autoswitch": cfg.get("autoswitch", True),
+                "provider": prov.id, "audio_ok": prov.audio,
+                "providers": [{"id": p.id, "name": p.name, "installed": p.id in have} for p in providers.PROVIDERS.values()],
                 "history": self._load(self._hist(), [])}
+
+    async def set_provider(self, pid: str) -> None:
+        cfg = self._load(self._cfg(), {})
+        if pid in providers.installed(cfg):
+            cfg["provider"] = pid
+            self._save(self._cfg(), cfg)
+
+    async def install_provider(self, pid: str) -> bool:
+        if pid not in providers.PROVIDERS or pid == providers.DEFAULT:
+            return False
+        cfg = self._load(self._cfg(), {})
+        cfg["installed"] = list(dict.fromkeys([*cfg.get("installed", []), pid]))
+        cfg["provider"] = pid
+        self._save(self._cfg(), cfg)
+        return True
+
+    async def uninstall_provider(self, pid: str) -> bool:
+        """Apaga chave, modelo e preferências da IA e volta para o Google."""
+        if pid not in providers.PROVIDERS or pid == providers.DEFAULT:
+            return False
+        GEN["n"] += 1  # descarta uma resposta em andamento
+        cfg = self._load(self._cfg(), {})
+        cfg.pop(pid, None)
+        cfg["installed"] = [p for p in cfg.get("installed", []) if p != pid]
+        cfg["provider"] = providers.DEFAULT
+        for model in providers.PROVIDERS[pid].model_ids:
+            DEAD.pop(model, None)
+        self._save(self._cfg(), cfg)
+        return True
 
     async def set_style(self, style: str) -> None:
         if style not in ("short", "normal", "long"):
@@ -269,7 +222,7 @@ class Plugin:
 
     async def set_search(self, on: bool) -> None:
         cfg = self._load(self._cfg(), {})
-        cfg["search"] = bool(on)
+        providers.settings(cfg, providers.current(cfg))["search"] = bool(on)
         self._save(self._cfg(), cfg)
 
     async def import_key(self, path: str) -> bool:
@@ -280,14 +233,15 @@ class Plugin:
                 found = parse_ini(fh.read())
         except (OSError, UnicodeError):
             return False
-        return self._store(found.get("GEMINI_API_KEY", ""), found.get("GEMINI_MODEL", ""))
+        prov = providers.current(self._load(self._cfg(), {}))
+        return self._store(found.get(prov.ini_key, ""), found.get(prov.ini_model, ""))
 
     async def set_key(self, key: str) -> bool:
         return self._store(key.strip())
 
     async def set_model(self, model: str) -> None:
         cfg = self._load(self._cfg(), {})
-        cfg["model"] = model
+        providers.settings(cfg, providers.current(cfg))["model"] = model
         DEAD.pop(model, None)  # escolha manual: testa de novo
         self._save(self._cfg(), cfg)
 
@@ -300,21 +254,24 @@ class Plugin:
         if len(key) < 20 or not key.isascii() or any(c.isspace() for c in key):
             return False
         cfg = self._load(self._cfg(), {})
-        cfg["key"] = key
+        own = providers.settings(cfg, providers.current(cfg))
+        own["key"] = key
         if model:
-            cfg["model"] = model
+            own["model"] = model
         self._save(self._cfg(), cfg)
         return True
 
     async def test_key(self) -> str:
         """Confere chave e modelo sem gerar texto. Retorna "" se estiver tudo certo."""
         cfg = self._load(self._cfg(), {})
-        if not cfg.get("key"):
+        prov = providers.current(cfg)
+        own = providers.settings(cfg, prov)
+        if not own.get("key"):
             return "NO_KEY"
         try:
-            await asyncio.to_thread(check_model, cfg["key"], cfg.get("model", DEFAULT_MODEL))
+            await asyncio.to_thread(prov.module.check_model, own["key"], own.get("model", prov.module.DEFAULT_MODEL))
         except urllib.error.HTTPError as err:
-            return {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}.get(err.code, "ERR")
+            return prov.module.error_code(err.code, error_body(err))
         except (urllib.error.URLError, TimeoutError, OSError):
             return "NET"
         return ""
@@ -329,8 +286,12 @@ class Plugin:
                   spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
                   proton: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
-        if not cfg.get("key"):
+        prov = providers.current(cfg)
+        own = providers.settings(cfg, prov)
+        if not own.get("key"):
             return {"error": "NO_KEY"}
+        if audio and not prov.audio:
+            return {"error": "NOAUDIO"}
         GEN["n"] += 1
         gen = GEN["n"]
         if metrics and self._metrics:
@@ -368,19 +329,19 @@ class Plugin:
             else:
                 image = None
         contents.append({"role": "user", "parts": parts})
-        search = cfg.get("search", False)
-        first = model = start_model(cfg)
-        auto = cfg.get("autoswitch", True)
+        search = own.get("search", False)
+        first = model = start_model(cfg, prov)
+        auto = prov.autoswitch and cfg.get("autoswitch", True)
 
         async def attempt(name: str) -> Dict[str, Any]:
-            args = (cfg["key"], name, contents)
+            args = (call_retry, prov.module.call, own["key"], name, contents)
             try:
-                return await asyncio.to_thread(call_retry, *args, search, tokens)
+                return await asyncio.to_thread(*args, search, tokens, SYSTEM)
             except urllib.error.HTTPError as err:
-                if not (search and err.code in (403, 429)) or "search" not in _body(err).lower():
+                if not (search and prov.module.search_blocked(err.code, error_body(err))):
                     raise
                 # Busca fora do plano: responde sem ela, avisa e desliga.
-                reply = await asyncio.to_thread(call_retry, *args, False, tokens)
+                reply = await asyncio.to_thread(*args, False, tokens, SYSTEM)
                 reply["notice"] = "SEARCH"
                 await self.set_search(False)
                 return reply
@@ -393,18 +354,18 @@ class Plugin:
                 except urllib.error.HTTPError as err:
                     if err.code not in (404, 429):
                         raise
-                    DEAD[model] = dead_until(_body(err), time.time()) if err.code == 429 else float("inf")
-                    nxt = next_model(model) if auto else ""
-                    decky.logger.warning(f"Gemini {model}: HTTP {err.code}; próximo: {nxt or 'nenhum'}")
+                    if auto:
+                        DEAD[model] = prov.module.dead_until(error_body(err), time.time()) if err.code == 429 else float("inf")
+                    nxt = next_model(model, prov.model_ids) if auto else ""
+                    decky.logger.warning(f"{prov.name} {model}: HTTP {err.code}; próximo: {nxt or 'nenhum'}")
                     if not nxt:
-                        return {"error": "QUOTA" if err.code == 429 else "MODEL", "model": model, "code": err.code}
+                        return {"error": prov.module.error_code(err.code, error_body(err)), "model": model, "code": err.code}
                     model = nxt
         except urllib.error.HTTPError as err:
-            decky.logger.warning(f"Gemini HTTP {err.code}")
-            codes = {400: "BAD_KEY", 401: "BAD_KEY", 403: "BAD_KEY", 404: "MODEL", 429: "QUOTA"}
-            return {"error": codes.get(err.code, "ERR"), "code": err.code}
+            decky.logger.warning(f"{prov.name} HTTP {err.code}: {error_body(err)[:300]}")
+            return {"error": prov.module.error_code(err.code, error_body(err)), "code": err.code}
         except (urllib.error.URLError, OSError) as err:
-            decky.logger.warning(f"Gemini rede: {err}")
+            decky.logger.warning(f"{prov.name} rede: {err}")
             if _timed_out(err):
                 return {"error": "TIMEOUT"}
             net = isinstance(err, (urllib.error.URLError, ConnectionError, ssl.SSLError, socket.gaierror))

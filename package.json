@@ -1,7 +1,7 @@
 {
   "name": "decky-sage",
-  "version": "0.2.2",
-  "description": "Pesquisa com Gemini no SteamOS",
+  "version": "0.3.0",
+  "description": "Pesquisa com IA (Gemini e Claude) no SteamOS",
   "repository": {
     "type": "git",
     "url": "https://github.com/Havok027/Decky-Sage"

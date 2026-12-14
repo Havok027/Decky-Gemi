@@ -1,4 +1,6 @@
-# Decky-Sage 0.2.2
+# Decky-Sage 0.3.0
 
-- A base do menu rápido (Limpar, campo, Áudio/Print/Enviar e assinatura) agora encosta na borda inferior do painel, dando todo o espaço sobrando ao chat.
-- O encaixe de altura passou a corrigir nos dois sentidos: cresce quando sobra espaço e encolhe quando sobra rolagem.
+- Novo seletor de IA no topo das Configurações: Google (padrão) e **+** para adicionar outras.
+- Claude disponível pelo **+** (API paga, com sua chave): Haiku, Sonnet e Opus, com texto, print e busca na web. Não aceita áudio.
+- Cada IA guarda sua própria chave, modelo e opção de busca.
+- Desinstalar o Claude apaga a chave e as configurações dele e volta para Google / +.
