@@ -52,19 +52,28 @@ export default function QamPanel() {
       const el = root.current;
       if (!el || !win) return;
       if (scroller) scroller.scrollTop = 0;
+      const rect = el.getBoundingClientRect();
       if (pass === 0) {
-        const free = win.innerHeight - el.getBoundingClientRect().top - 44; // rodapé do Steam
-        setHeight(Math.max(320, Math.floor(free)));
-      } else if (scroller) {
-        const extra = scroller.scrollHeight - scroller.clientHeight; // o que ainda sobra para rolar
-        if (extra > 1) setHeight((h) => Math.max(320, h - extra));
-        if (pass === 3) scroller.style.overflowY = "hidden";
+        setHeight(Math.max(320, Math.floor(win.innerHeight - rect.top - 40))); // 40 = rodapé do Steam
+        return;
       }
+      // Corrige nos dois sentidos: encosta a base na borda inferior do painel, sem sobrar rolagem.
+      let limit = win.innerHeight - 40;
+      let used = rect.bottom;
+      if (scroller) {
+        const sr = scroller.getBoundingClientRect();
+        const pad = parseFloat(win.getComputedStyle(scroller).paddingBottom) || 0;
+        limit = Math.min(limit, sr.top + scroller.clientHeight - pad);
+        used = Math.max(rect.bottom, ...Array.from(scroller.children, (c) => c.getBoundingClientRect().bottom));
+      }
+      const delta = Math.round(limit - used);
+      if (Math.abs(delta) > 1) setHeight((h) => Math.max(320, h + delta));
+      if (pass === 4 && scroller) scroller.style.overflowY = "hidden";
     };
     const run = () => {
       timers.forEach(clearTimeout);
       timers.length = 0;
-      [350, 700, 1000, 1400].forEach((ms, i) => timers.push(setTimeout(() => fit(i), ms))); // depois da animação de abertura
+      [350, 600, 850, 1100, 1500].forEach((ms, i) => timers.push(setTimeout(() => fit(i), ms))); // depois da animação de abertura
     };
     run();
     win?.addEventListener("resize", run);
