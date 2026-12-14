@@ -15,8 +15,16 @@ MODELS = [
     ("gemini-2.5-flash", "old"), ("gemini-2.5-flash-lite", "old"),
 ]
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+def options() -> list:
+    return MODELS
+
+
+def queue(pref: str) -> list:
+    return list(dict.fromkeys([pref, *(m for m, _ in MODELS)]))
+
+
 NOFAST: set = set()  # modelos que recusaram o pensamento mínimo (lembrado por modelo)
-TIMEOUT = 90
+TIMEOUT = 30
 
 
 def parse_reply(data: Dict[str, Any]) -> Dict[str, Any]:
@@ -38,7 +46,7 @@ def check_model(key: str, model: str) -> None:
         pass
 
 
-def call(key: str, model: str, contents: list, search: bool, tokens: int, system: str) -> Dict[str, Any]:
+def call(key: str, model: str, contents: list, search: bool, tokens: int, system: str, timeout: float = TIMEOUT) -> Dict[str, Any]:
     body: Dict[str, Any] = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents}
     if search:
         body["tools"] = [{"google_search": {}}]
@@ -51,7 +59,7 @@ def call(key: str, model: str, contents: list, search: bool, tokens: int, system
         req = urllib.request.Request(URL.format(model), data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json", "x-goog-api-key": key})
         try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT, context=ssl_context()) as res:
+            with urllib.request.urlopen(req, timeout=timeout, context=ssl_context()) as res:
                 reply = parse_reply(json.load(res))
         except urllib.error.HTTPError as err:
             if not (fast and err.code == 400):

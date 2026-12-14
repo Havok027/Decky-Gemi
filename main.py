@@ -20,8 +20,6 @@ if PLUGIN_DIR not in sys.path:
     sys.path.insert(0, PLUGIN_DIR)
 
 
-import claude  # noqa: E402
-import claude_setup  # noqa: E402
 import providers  # noqa: E402
 from ai_http import error_body  # noqa: E402
 
@@ -40,7 +38,7 @@ LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
              "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
              "ALWAYS state a suggested TDP in watts. If a metric is missing, say so. Keep it short.")
-DEAD: Dict[str, float] = {}  # só na memória: modelo -> até quando fica fora da fila (zera ao reiniciar)
+DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica fora da fila (zera ao reiniciar)
 SYSTEM = ("You are a concise research assistant on a Steam Deck. Answer in the user's "
           "language, in short plain text without Markdown. Say when you are unsure.")
 
@@ -64,44 +62,36 @@ STYLES = {
 }
 
 
-def start_model(cfg: Dict[str, Any], prov: providers.Provider) -> str:
-    """Modelo escolhido primeiro; se estiver sem cota, o próximo da fila que ainda funciona."""
-    pref = providers.settings(cfg, prov).get("model", prov.module.DEFAULT_MODEL)
-    if not (prov.autoswitch and cfg.get("autoswitch", True)):
-        return pref
-    now = time.time()
-    for m in [pref] + [x for x in prov.model_ids if x != pref]:
-        if DEAD.get(m, 0) <= now:
-            return m
-    return pref
-
-
-def next_model(current: str, ids: Any) -> str:
-    now = time.time()
-    return next((m for m in ids if m != current and DEAD.get(m, 0) <= now), "")
+TOTAL_TIMEOUT = 90
+TEXT_TIMEOUT, IMAGE_TIMEOUT = 30, 45
+SKIP = (402, 404, 413, 429, 500, 502, 503, 529)  # salta na hora para o próximo, sem esperar
 
 
 def _timed_out(err: BaseException) -> bool:
     reason = getattr(err, "reason", err)
-    return isinstance(reason, (TimeoutError, socket.timeout))
+    return isinstance(reason, (TimeoutError, socket.timeout, asyncio.TimeoutError))
 
 
-TRANSIENT = (500, 503, 529)  # servidor ocupado: vale tentar de novo ou trocar de modelo
+def ready(cfg: Dict[str, Any]) -> List[str]:
+    """IAs que podem responder, na ordem de fallback."""
+    off = cfg.get("disabled", [])
+    return [p for p in providers.order(cfg)
+            if p not in off and providers.settings(cfg, providers.PROVIDERS[p]).get("key")]
 
 
-def call_retry(call: Any, *args: Any) -> Dict[str, Any]:
-    """Tenta de novo (espera de 2 s e depois 5 s) nos erros temporários: 500/503/529 ou falha de rede rápida (não timeout)."""
-    for delay in (2, 5, 0):
-        try:
-            return call(*args)
-        except urllib.error.HTTPError as err:
-            if err.code not in TRANSIENT or not delay:
-                raise
-        except (urllib.error.URLError, ConnectionError, ssl.SSLError) as err:
-            if _timed_out(err) or not delay:
-                raise
-        time.sleep(delay)
-    raise ValueError("sem resposta")
+def chain(cfg: Dict[str, Any], audio: bool, image: bool) -> List[tuple]:
+    """Fila (IA, modelo). Sem troca automática: só a IA e o modelo selecionados."""
+    if not cfg.get("autoswitch", True):
+        prov = providers.current(cfg)
+        ok = providers.settings(cfg, prov).get("key") and (prov.audio or not audio) and (prov.vision or not image)
+        return [(prov, providers.model_of(cfg, prov))] if ok else []
+    out = []
+    for pid in ready(cfg):
+        prov = providers.PROVIDERS[pid]
+        if (audio and not prov.audio) or (image and not prov.vision):
+            continue
+        out += [(prov, m) for m in prov.module.queue(providers.model_of(cfg, prov))]
+    return out
 
 
 class Plugin:
@@ -109,7 +99,6 @@ class Plugin:
     _shot = optional("media", "Screenshot")
     _device = optional("device", "Device")
     _metrics = optional("metrics", "Metrics")
-    _setup = claude_setup.Setup()
 
     async def get_device(self) -> str:
         return await asyncio.to_thread(self._device.name) if self._device else ""
@@ -179,49 +168,39 @@ class Plugin:
     def _hist(self) -> str:
         return self._path(decky.DECKY_PLUGIN_RUNTIME_DIR, "history.json")
 
-    def _home(self) -> str:
-        return getattr(decky, "DECKY_USER_HOME", "") or os.path.expanduser("~")
-
-    def _work(self) -> str:
-        """Pasta neutra para o CLI não carregar arquivos de contexto de outros projetos."""
-        path = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "claude-work")
-        os.makedirs(path, exist_ok=True)
-        return path
-
-    def _ready(self, prov: providers.Provider, own: Dict[str, Any]) -> bool:
-        if prov.local:
-            return claude_setup.find_claude(self._home(), {"PATH": os.environ.get("PATH", "")}) is not None
-        return bool(own.get("key"))
-
-    async def claude_status(self) -> Dict[str, Any]:
-        return await claude_setup.status(self._home())
-
-    async def claude_install(self) -> bool:
-        return await self._setup.install()
-
-    async def claude_login(self) -> bool:
-        return await self._setup.login()
-
-    async def claude_login_code(self, code: str) -> bool:
-        return await self._setup.submit_code(code)
-
-    async def claude_job(self) -> Dict[str, Any]:
-        return self._setup.job()
-
     async def mango_status(self) -> Dict[str, Any]:
         return await asyncio.to_thread(self._metrics.mango_status) if self._metrics else {"found": False, "cmd": ""}
 
     async def get_state(self) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)
-        own = providers.settings(cfg, prov)
-        have = providers.installed(cfg)
-        return {"has_key": self._ready(prov, own), "search": own.get("search", False),
-                "model": own.get("model", prov.module.DEFAULT_MODEL), "style": cfg.get("style", "normal"),
-                "models": [{"id": m, "group": g} for m, g in prov.module.MODELS], "autoswitch": cfg.get("autoswitch", True),
-                "provider": prov.id, "audio_ok": prov.audio,
-                "providers": [{"id": p.id, "name": p.name, "installed": p.id in have} for p in providers.PROVIDERS.values()],
+        have, off, usable = providers.installed(cfg), cfg.get("disabled", []), ready(cfg)
+        listed = providers.order(cfg) + [p for p in providers.PROVIDERS if p not in have]
+        auto = cfg.get("autoswitch", True)
+        return {"has_key": bool(providers.settings(cfg, prov).get("key")), "ready": bool(usable),
+                "search": cfg.get("search", False), "model": providers.model_of(cfg, prov), "style": cfg.get("style", "normal"),
+                "models": [{"id": m, "group": g} for m, g in prov.module.options()], "autoswitch": auto,
+                "provider": prov.id, "audio_ok": "google" in usable if auto else prov.audio,
+                "providers": [{"id": p, "name": providers.PROVIDERS[p].name, "installed": p in have, "enabled": p not in off,
+                               "has_key": bool(providers.settings(dict(cfg), providers.PROVIDERS[p]).get("key"))} for p in listed],
                 "history": self._load(self._hist(), [])}
+
+    async def set_enabled(self, pid: str, on: bool) -> None:
+        cfg = self._load(self._cfg(), {})
+        off = [p for p in cfg.get("disabled", []) if p != pid]
+        cfg["disabled"] = off if on else off + [pid]
+        self._save(self._cfg(), cfg)
+
+    async def move_provider(self, pid: str, delta: int) -> None:
+        cfg = self._load(self._cfg(), {})
+        order = providers.order(cfg)
+        if pid not in order:
+            return
+        old = order.index(pid)
+        new = max(0, min(len(order) - 1, old + (1 if delta > 0 else -1)))
+        order.insert(new, order.pop(old))
+        cfg["order"] = order
+        self._save(self._cfg(), cfg)
 
     async def set_provider(self, pid: str) -> None:
         cfg = self._load(self._cfg(), {})
@@ -243,13 +222,13 @@ class Plugin:
         if pid not in providers.PROVIDERS or pid == providers.DEFAULT:
             return False
         GEN["n"] += 1  # descarta uma resposta em andamento
-        await self._setup.cancel()
         cfg = self._load(self._cfg(), {})
         cfg.pop(pid, None)
         cfg["installed"] = [p for p in cfg.get("installed", []) if p != pid]
         cfg["provider"] = providers.DEFAULT
-        for model in providers.PROVIDERS[pid].model_ids:
-            DEAD.pop(model, None)
+        cfg["disabled"] = [p for p in cfg.get("disabled", []) if p != pid]
+        for key in [k for k in DEAD if k.startswith(pid + ":")]:
+            DEAD.pop(key)
         self._save(self._cfg(), cfg)
         return True
 
@@ -262,7 +241,7 @@ class Plugin:
 
     async def set_search(self, on: bool) -> None:
         cfg = self._load(self._cfg(), {})
-        providers.settings(cfg, providers.current(cfg))["search"] = bool(on)
+        cfg["search"] = bool(on)
         self._save(self._cfg(), cfg)
 
     async def import_key(self, path: str) -> bool:
@@ -273,16 +252,30 @@ class Plugin:
                 found = parse_ini(fh.read())
         except (OSError, UnicodeError):
             return False
-        prov = providers.current(self._load(self._cfg(), {}))
-        return self._store(found.get(prov.ini_key, ""), found.get(prov.ini_model, ""))
+        done = False
+        for prov in providers.PROVIDERS.values():
+            key, model = found.get(prov.ini_key, ""), found.get(prov.ini_model, "")
+            if not self._valid(key):
+                continue
+            cfg = self._load(self._cfg(), {})
+            if prov.id != providers.DEFAULT:
+                cfg["installed"] = list(dict.fromkeys([*cfg.get("installed", []), prov.id]))
+            own = providers.settings(cfg, prov)
+            own["key"] = key
+            if model:
+                own["model"] = model
+            self._save(self._cfg(), cfg)
+            done = True
+        return done
 
     async def set_key(self, key: str) -> bool:
         return self._store(key.strip())
 
     async def set_model(self, model: str) -> None:
         cfg = self._load(self._cfg(), {})
-        providers.settings(cfg, providers.current(cfg))["model"] = model
-        DEAD.pop(model, None)  # escolha manual: testa de novo
+        prov = providers.current(cfg)
+        providers.settings(cfg, prov)["model"] = model
+        DEAD.pop(f"{prov.id}:{model}", None)  # escolha manual: testa de novo
         self._save(self._cfg(), cfg)
 
     async def set_autoswitch(self, on: bool) -> None:
@@ -290,14 +283,14 @@ class Plugin:
         cfg["autoswitch"] = bool(on)
         self._save(self._cfg(), cfg)
 
-    def _store(self, key: str, model: str = "") -> bool:
-        if len(key) < 20 or not key.isascii() or any(c.isspace() for c in key):
+    def _valid(self, key: str) -> bool:
+        return len(key) >= 20 and key.isascii() and not any(c.isspace() for c in key)
+
+    def _store(self, key: str) -> bool:
+        if not self._valid(key):
             return False
         cfg = self._load(self._cfg(), {})
-        own = providers.settings(cfg, providers.current(cfg))
-        own["key"] = key
-        if model:
-            own["model"] = model
+        providers.settings(cfg, providers.current(cfg))["key"] = key
         self._save(self._cfg(), cfg)
         return True
 
@@ -306,13 +299,10 @@ class Plugin:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)
         own = providers.settings(cfg, prov)
-        if prov.local:
-            info = await claude_setup.status(self._home())
-            return "" if info["found"] and info["logged_in"] else ("CLAUDE_LOGIN" if info["found"] else "CLAUDE_MISSING")
         if not own.get("key"):
             return "NO_KEY"
         try:
-            await asyncio.to_thread(prov.module.check_model, own["key"], own.get("model", prov.module.DEFAULT_MODEL))
+            await asyncio.to_thread(prov.module.check_model, own["key"], providers.model_of(cfg, prov))
         except urllib.error.HTTPError as err:
             return prov.module.error_code(err.code, error_body(err))
         except (urllib.error.URLError, TimeoutError, OSError):
@@ -329,12 +319,8 @@ class Plugin:
                   spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
                   proton: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
-        prov = providers.current(cfg)
-        own = providers.settings(cfg, prov)
-        if not prov.local and not own.get("key"):
+        if not ready(cfg):
             return {"error": "NO_KEY"}
-        if audio and not prov.audio:
-            return {"error": "NOAUDIO"}
         GEN["n"] += 1
         gen = GEN["n"]
         if metrics and self._metrics:
@@ -372,68 +358,82 @@ class Plugin:
             else:
                 image = None
         contents.append({"role": "user", "parts": parts})
-        search = own.get("search", False)
-        first = model = start_model(cfg, prov)
-        auto = prov.autoswitch and cfg.get("autoswitch", True)
+        queue = await asyncio.to_thread(chain, cfg, bool(clip), bool(image))
+        if not queue:
+            return {"error": "NOAUDIO" if clip else "NOVISION" if image else "NO_KEY"}
+        search = cfg.get("search", False)
+        auto = cfg.get("autoswitch", True)
+        first_prov, first = queue[0]
+        alive = [(p, m) for p, m in queue if DEAD.get(f"{p.id}:{m}", 0) <= time.time()] or queue[:1]
+        deadline = time.monotonic() + TOTAL_TIMEOUT
+        reply: Dict[str, Any] = {}
+        failed: List[tuple] = []
+        bad: set = set()  # IAs com chave recusada nesta pergunta
+        for prov, model in alive:
+            if gen != GEN["n"]:
+                return {"error": "CANCELLED"}
+            left = deadline - time.monotonic()
+            if prov.id in bad or left < 3:
+                continue
+            limit = min(IMAGE_TIMEOUT if image else TEXT_TIMEOUT, left)
+            key = providers.settings(cfg, prov)["key"]
+            use_search = search and prov.id == providers.DEFAULT
 
-        async def attempt(name: str) -> Dict[str, Any]:
-            if prov.local:
-                return await claude.run(contents, search, SYSTEM, name, self._home(), self._work(), lambda: gen != GEN["n"])
-            args = (call_retry, prov.module.call, own["key"], name, contents)
+            async def attempt(with_search: bool) -> Dict[str, Any]:
+                task = asyncio.to_thread(prov.module.call, key, model, contents, with_search, tokens, SYSTEM, limit)
+                return await asyncio.wait_for(task, limit)
+
             try:
-                return await asyncio.to_thread(*args, search, tokens, SYSTEM)
-            except urllib.error.HTTPError as err:
-                if not (search and prov.module.search_blocked(err.code, error_body(err))):
-                    raise
-                # Busca fora do plano: responde sem ela, avisa e desliga.
-                reply = await asyncio.to_thread(*args, False, tokens, SYSTEM)
-                reply["notice"] = "SEARCH"
-                await self.set_search(False)
-                return reply
-
-        swaps = 0
-        try:
-            while True:
                 try:
-                    reply = await attempt(model)
-                    break
-                except (urllib.error.URLError, OSError) as err:  # HTTPError e timeout também são URLError/OSError
-                    code = err.code if isinstance(err, urllib.error.HTTPError) else 0
-                    slow = code in TRANSIENT or (not code and _timed_out(err))
-                    if code not in (404, 429) and not slow:
+                    reply = await attempt(use_search)
+                except urllib.error.HTTPError as err:
+                    if not (use_search and prov.module.search_blocked(err.code, error_body(err))):
                         raise
-                    if auto:
-                        if slow:
-                            DEAD[model] = time.time() + 180  # fora da fila por poucos minutos
-                        else:
-                            DEAD[model] = prov.module.dead_until(error_body(err), time.time()) if code == 429 else float("inf")
-                    swaps += slow
-                    nxt = next_model(model, prov.model_ids) if auto and swaps <= 2 else ""
-                    decky.logger.warning(f"{prov.name} {model}: {'HTTP ' + str(code) if code else 'timeout'}; próximo: {nxt or 'nenhum'}")
-                    if not nxt:
-                        if code:
-                            return {"error": prov.module.error_code(code, error_body(err)), "model": model, "code": code}
-                        return {"error": "TIMEOUT"}
-                    model = nxt
-        except claude.ClaudeError as err:
-            decky.logger.warning(f"Claude local: {err.code} {err.detail}")
-            return {"error": err.code}
-        except urllib.error.HTTPError as err:
-            decky.logger.warning(f"{prov.name} HTTP {err.code}: {error_body(err)[:300]}")
-            return {"error": prov.module.error_code(err.code, error_body(err)), "code": err.code}
-        except (urllib.error.URLError, OSError) as err:
-            decky.logger.warning(f"{prov.name} rede: {err}")
-            if _timed_out(err):
-                return {"error": "TIMEOUT"}
-            net = isinstance(err, (urllib.error.URLError, ConnectionError, ssl.SSLError, socket.gaierror))
-            return {"error": "NET" if net else "LOCAL"}
-        except ValueError:
-            return {"error": "ERR"}
+                    reply = await attempt(False)  # busca fora do plano: responde sem ela, avisa e desliga
+                    reply["notice"] = "SEARCH"
+                    await self.set_search(False)
+                if reply["text"]:
+                    break
+                failed.append((prov, model, "EMPTY", 0))
+            except urllib.error.HTTPError as err:
+                code, body = err.code, error_body(err)
+                name = prov.module.error_code(code, body)
+                decky.logger.warning(f"{prov.name} {model}: HTTP {code} {body[:200]}")
+                failed.append((prov, model, name, code))
+                if code in SKIP:
+                    if code in (429, 402):
+                        DEAD[f"{prov.id}:{model}"] = prov.module.dead_until(body, time.time())
+                    else:
+                        DEAD[f"{prov.id}:{model}"] = float("inf") if code == 404 else time.time() + 180
+                elif prov is first_prov:
+                    break  # chave ou pedido recusado na IA principal: mostra o erro
+                elif name == "BAD_KEY":
+                    bad.add(prov.id)
+            except (asyncio.TimeoutError, urllib.error.URLError, OSError) as err:
+                decky.logger.warning(f"{prov.name} {model}: {err!r}")
+                if not _timed_out(err):
+                    failed.append((prov, model, "NET", 0))
+                    break
+                DEAD[f"{prov.id}:{model}"] = time.time() + 180
+                failed.append((prov, model, "TIMEOUT", 0))
+            except ValueError:
+                failed.append((prov, model, "ERR", 0))
+            reply = {}
+            if not auto:
+                break
         if gen != GEN["n"]:
             return {"error": "CANCELLED"}  # o usuário parou: nada é salvo nem apagado
-        if not reply["text"]:
-            return {"error": "EMPTY"}
-        switched = {"from": first, "to": model} if model != first else None
+        if not reply.get("text"):
+            prov, model, name, code = failed[-1] if failed else (first_prov, first, "TIMEOUT", 0)
+            result = {"error": name, "model": model, "code": code, "ai": prov.name}
+            if auto and name in ("QUOTA", "MODEL", "BUSY", "TIMEOUT"):
+                who = ", ".join(dict.fromkeys(p.name for p, _ in queue))
+                result.update(error="AUDIOQUOTA" if clip else "EXHAUSTED", who=who)
+            return result
+        nosearch = search and prov.id != providers.DEFAULT
+        switched = None
+        if (prov.id, model) != (first_prov.id, first) or nosearch:
+            switched = {"from": first, "to": model, "provider": prov.name, "nosearch": nosearch}
         if switched:
             reply["switched"] = switched
         sent = {}
@@ -452,6 +452,20 @@ class Plugin:
         self._save(self._hist(), history[-40:])
         return reply
 
+    def _drop_claude(self) -> None:
+        """Remove chave e preferências do Claude de versões anteriores. O histórico é mantido."""
+        try:
+            cfg = self._load(self._cfg(), {})
+            if "claude" in cfg or "claude" in cfg.get("installed", []) or cfg.get("provider") == "claude":
+                cfg.pop("claude", None)
+                cfg["installed"] = [p for p in cfg.get("installed", []) if p != "claude"]
+                if cfg.get("provider") == "claude":
+                    cfg["provider"] = providers.DEFAULT
+                self._save(self._cfg(), cfg)
+            shutil.rmtree(os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "claude-work"), ignore_errors=True)
+        except Exception as err:
+            decky.logger.warning(f"Limpeza do Claude falhou: {err}")
+
     def _migrate(self) -> None:
         """Primeira execução como Decky-Sage: traz chave, configurações e histórico da pasta do Decky-Gemi."""
         try:
@@ -467,15 +481,14 @@ class Plugin:
 
     async def _main(self):
         self._migrate()
+        self._drop_claude()
         if self._shot:
             self._shot.discard()  # sobra de uma sessão anterior
         if self._metrics:
             self._metrics.home = getattr(decky, "DECKY_USER_HOME", "")
-        self._setup.home = self._home()
         decky.logger.info("Decky-Sage iniciado")
 
     async def _unload(self):
-        await self._setup.cancel()
         await self.cancel_audio()
         await self.discard_shot()
         decky.logger.info("Decky-Sage encerrado")

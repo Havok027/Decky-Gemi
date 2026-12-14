@@ -45,9 +45,9 @@ GEMINI_MODEL=gemini-3.8-flash
 
 No plano grátis o Google pode usar o conteúdo das perguntas para melhorar os produtos, e há limite diário por modelo. A busca Google do Gemini fica desligada por padrão.
 
-## Claude (sem API paga)
+## IAs extras e fallback
 
-No **+** das Configurações, adicione o Claude. Ele roda o Claude Code do próprio aparelho em segundo plano, com a sua conta Claude: instale e entre pela tela do Claude (o link de login abre no Steam e o código é colado no plugin). Aceita texto e print; não aceita áudio.
+No **+** das Configurações, adicione OpenRouter e Groq (chave digitada ou `.ini` com `OPENROUTER_API_KEY` / `GROQ_API_KEY`). Sem cota, erro ou demora, o plugin passa para a próxima, na ordem definida em **Ordem de fallback**. Áudio e Busca Google só no Gemini; Groq é somente texto. Nos planos grátis, perguntas e prints podem ser registrados ou usados pelos modelos.
 
 ## Roadmap
 
@@ -60,7 +60,7 @@ No **+** das Configurações, adicione o Claude. Ele roda o Claude Code do próp
 
 **Próximos passos**
 - [ ] Estrutura de vários provedores, mantendo o Gemini como padrão
-- [x] Claude (Anthropic), pelo Claude Code instalado no aparelho, com a sua conta (sem API paga)
+- [x] OpenRouter e Groq com fallback automático
 - [ ] Provedores compatíveis com a API da OpenAI, com opções de plano grátis a confirmar
 - [ ] Transcrição de áudio para provedores sem entrada de áudio
 - [ ] Troca automática entre provedores quando a cota acabar

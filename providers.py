@@ -1,8 +1,9 @@
-"""Registro das IAs. Para adicionar outra: crie o módulo (mesma interface de claude.py) e inclua aqui."""
-from typing import Any, Dict, NamedTuple, Tuple
+"""Registro das IAs e ordem de fallback. Todo módulo expõe MODELS, DEFAULT_MODEL, queue, options, call, check_model, error_code e dead_until."""
+from typing import Any, Dict, List, NamedTuple
 
-import claude
 import gemini
+import groq
+import openrouter
 
 
 class Provider(NamedTuple):
@@ -11,24 +12,26 @@ class Provider(NamedTuple):
     module: Any
     ini_key: str
     ini_model: str
-    audio: bool        # aceita áudio na pergunta
-    autoswitch: bool   # troca de modelo sozinho (desligado no Claude)
-    local: bool = False  # roda no próprio aparelho (CLI), sem chave de API
-
-    @property
-    def model_ids(self) -> Tuple[str, ...]:
-        return tuple(m for m, _ in self.module.MODELS)
+    vision: bool
+    audio: bool
 
 
 DEFAULT = "google"  # sempre instalado
 PROVIDERS: Dict[str, Provider] = {p.id: p for p in (
     Provider("google", "Gemini", gemini, "GEMINI_API_KEY", "GEMINI_MODEL", True, True),
-    Provider("claude", "Claude", claude, "", "CLAUDE_MODEL", False, False, True),
+    Provider("openrouter", "OpenRouter", openrouter, "OPENROUTER_API_KEY", "OPENROUTER_MODEL", True, False),
+    Provider("groq", "Groq", groq, "GROQ_API_KEY", "GROQ_MODEL", False, False),
 )}
 
 
-def installed(cfg: Dict[str, Any]) -> list:
+def installed(cfg: Dict[str, Any]) -> List[str]:
     return [DEFAULT] + [p for p in cfg.get("installed", []) if p in PROVIDERS and p != DEFAULT]
+
+
+def order(cfg: Dict[str, Any]) -> List[str]:
+    have = installed(cfg)
+    chosen = [p for p in dict.fromkeys(cfg.get("order", [])) if p in have]
+    return chosen + [p for p in PROVIDERS if p in have and p not in chosen]
 
 
 def current(cfg: Dict[str, Any]) -> Provider:
@@ -37,5 +40,9 @@ def current(cfg: Dict[str, Any]) -> Provider:
 
 
 def settings(cfg: Dict[str, Any], prov: Provider) -> Dict[str, Any]:
-    """Chave, modelo e busca da IA. O Google fica na raiz (formato das versões antigas)."""
+    """Chave e modelo da IA. O Google fica na raiz (formato das versões antigas)."""
     return cfg if prov.id == DEFAULT else cfg.setdefault(prov.id, {})
+
+
+def model_of(cfg: Dict[str, Any], prov: Provider) -> str:
+    return settings(cfg, prov).get("model") or prov.module.DEFAULT_MODEL

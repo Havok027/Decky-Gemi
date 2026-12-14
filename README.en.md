@@ -45,9 +45,9 @@ GEMINI_MODEL=gemini-3.8-flash
 
 On the free tier Google may use your questions to improve its products, and each model has a daily limit. Gemini's Google Search is off by default.
 
-## Claude (no paid API)
+## Extra AIs and fallback
 
-Use **+** in Settings to add Claude. It runs the Claude Code on the device in the background with your Claude account: install and sign in from the Claude screen (the sign-in link opens in Steam and you paste the code into the plugin). Text and screenshots only; no audio.
+Use **+** in Settings to add OpenRouter and Groq (typed key or `.ini` with `OPENROUTER_API_KEY` / `GROQ_API_KEY`). On quota, errors or slowness the plugin moves to the next one, following **Fallback order**. Audio and Google Search are Gemini only; Groq is text only. On free tiers, questions and screenshots may be logged or used by the models.
 
 ## Roadmap
 
@@ -60,7 +60,7 @@ Use **+** in Settings to add Claude. It runs the Claude Code on the device in th
 
 **Next**
 - [ ] Multi-provider structure, keeping Gemini as the default
-- [x] Claude (Anthropic), through the Claude Code installed on the device, with your account (no paid API)
+- [x] OpenRouter and Groq with automatic fallback
 - [ ] OpenAI-compatible providers, with free-tier options still to be confirmed
 - [ ] Audio transcription for providers without audio input
 - [ ] Automatic switching between providers when the quota runs out

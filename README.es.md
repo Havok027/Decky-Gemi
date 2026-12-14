@@ -45,9 +45,9 @@ GEMINI_MODEL=gemini-3.8-flash
 
 En el plan gratis Google puede usar tus preguntas para mejorar sus productos, y cada modelo tiene un límite diario. La búsqueda de Google de Gemini viene desactivada.
 
-## Claude (sin API de pago)
+## IAs extra y respaldo
 
-Con **+** en Configuración, añade Claude. Ejecuta el Claude Code del equipo en segundo plano con tu cuenta Claude: instala e inicia sesión desde la pantalla de Claude (el enlace se abre en Steam y pegas el código en el plugin). Solo texto y capturas; sin audio.
+Con **+** en Configuración, añade OpenRouter y Groq (clave escrita o `.ini` con `OPENROUTER_API_KEY` / `GROQ_API_KEY`). Sin cuota, con error o demora, el plugin pasa a la siguiente según el **Orden de respaldo**. El audio y la Búsqueda Google son solo de Gemini; Groq es solo texto. En los planes gratis, preguntas y capturas pueden registrarse o usarse.
 
 ## Hoja de ruta
 
@@ -60,7 +60,7 @@ Con **+** en Configuración, añade Claude. Ejecuta el Claude Code del equipo en
 
 **Próximos pasos**
 - [ ] Estructura de varios proveedores, manteniendo Gemini por defecto
-- [x] Claude (Anthropic), mediante el Claude Code instalado en el equipo, con tu cuenta (sin API de pago)
+- [x] OpenRouter y Groq con respaldo automático
 - [ ] Proveedores compatibles con la API de OpenAI, con opciones de plan gratis por confirmar
 - [ ] Transcripción de audio para proveedores sin entrada de audio
 - [ ] Cambio automático entre proveedores cuando se agote la cuota

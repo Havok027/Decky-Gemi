@@ -222,7 +222,20 @@ class Metrics:
         for base in (f"{h}/.steam/steam/compatibilitytools.d", f"{h}/.local/share/Steam/compatibilitytools.d", f"{h}/.steam/root/compatibilitytools.d"):
             names.update(os.path.basename(p) for p in glob.glob(base + "/*") if os.path.isdir(p))
         lines.append("Installed Proton versions: " + (", ".join(sorted(names)) if names else "unknown"))
+        screen = self.screen()
+        if screen:
+            lines.append(f"Screen resolution: {screen}")
         return "\n".join(lines)
+
+    def screen(self, root: str = "/sys/class/drm") -> str:
+        """Resolução do painel, sempre em paisagem (o Legion Go reporta em retrato)."""
+        found = sorted(glob.glob(root + "/card*-*/modes"), key=lambda p: "eDP" not in p)
+        for path in found:
+            mode = _read(path).split("\n")[0].split("x")
+            if len(mode) == 2 and all(v.rstrip("i").isdigit() for v in mode):
+                a, b = (int(v.rstrip("i")) for v in mode)
+                return f"{max(a, b)}x{min(a, b)}"
+        return ""
 
     async def sample(self, seconds: int, cancelled: Callable[[], bool]) -> Optional[str]:
         """Texto com média/mín/máx de cada métrica, ou None se for cancelado."""
