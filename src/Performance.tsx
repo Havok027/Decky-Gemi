@@ -19,8 +19,8 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
         <div className="px-hint">{summary}</div>
         <Row label={t("rSym")} value={sym} onPick={setSym} cols="g3"
           options={[["1", t("sym1")], ["2", t("sym2")], ["3", t("sym3")], ["4", t("sym4")], ["5", t("sym5")]]} />
-        <Row label={t("rSeen")} value={seen} onPick={setSeen}
-          options={[[0, t("unk")], [30, "30"], [40, "40"], [60, "60"]]} />
+        <Row label={t("rSeen")} value={seen} onPick={setSeen} cols="g3"
+          options={[[0, t("unk")], [30, "30"], [40, "40"], [60, "60"], [120, "120"]]} />
         <div className="px-hint">{t("perfInfo")}</div>
         <div className="px-qz-row">
           <GButton on disabled={!!pending} onClick={() => { closeModal?.(); void analyzePerformance(sym, seen, a); }}>{t("startPerf")}</GButton>

@@ -6,7 +6,7 @@ import { t } from "./i18n";
 import { GButton, Skin } from "./ui";
 import { modelLabel } from "./models";
 import type { ModelInfo } from "./types";
-import { loadChat, notify as toast } from "./useChat";
+import { changeLang, loadChat, notify as toast, useChat } from "./useChat";
 
 const FALLBACK: ModelInfo[] = [{ id: "gemini-3.8-flash", group: "best" }];
 const KEY_URL = "https://aistudio.google.com/apikey";
@@ -44,6 +44,7 @@ function KeyModal({ closeModal, onSaved, saved }: { closeModal?: () => void; onS
 }
 
 export default function Settings() {
+  const { langChoice } = useChat(); // refaz o desenho ao trocar de idioma
   const [hasKey, setHasKey] = useState(false);
   const [search, setSearchOn] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -87,6 +88,18 @@ export default function Settings() {
   return (
     <div className="px-settings">
     <PanelSection>
+      <PanelSectionRow>
+        <div style={{ width: "100%" }}>
+          <div className="px-label">{t("language")}</div>
+          <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
+            {([["auto", t("auto")], ["pt", "Português"], ["en", "English"], ["es", "Español"]] as const).map(([v, label]) => (
+              <GButton key={v} on={langChoice === v} onClick={() => changeLang(v)}>
+                {langChoice === v ? "● " : ""}{label}
+              </GButton>
+            ))}
+          </Focusable>
+        </div>
+      </PanelSectionRow>
       <PanelSectionRow>
         <div style={{ width: "100%" }}>
           <div className="px-label">{t("style")}</div>

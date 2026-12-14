@@ -2,16 +2,17 @@ import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { ask, cancelAsk, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot } from "./api";
-import { t } from "./i18n";
+import { lang, langSetting, saveLangSetting, t } from "./i18n";
 import type { Answers, ModelInfo, Msg } from "./types";
 
-const SPOILER_KEY = "decky-gemi-nospoil";
+const SPOILER_KEY = "decky-sage-nospoil";
+const OLD_SPOILER_KEY = "decky-gemi-nospoil";
 function loadSpoiler(): boolean {
-  try { return localStorage.getItem(SPOILER_KEY) === "1"; } catch { return false; }
+  try { return (localStorage.getItem(SPOILER_KEY) ?? localStorage.getItem(OLD_SPOILER_KEY)) === "1"; } catch { return false; }
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", pendingThumb: "", game: "" };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", pendingThumb: "", game: "" };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -27,6 +28,12 @@ const pollGame = () => {
   const game = runningGame();
   if (game !== state.game) update({ game, ...(game ? {} : { quick: false }) });
 };
+/** Troca o idioma da interface (e das respostas); "auto" segue o idioma do Steam. */
+export const changeLang = (choice: string) => {
+  saveLangSetting(choice);
+  update({ langChoice: choice });
+};
+
 export const toggleQuick = () => update({ quick: !state.quick });
 export const closeQuick = () => { if (state.quick) update({ quick: false }); };
 export const toggleSpoiler = () => {
@@ -217,7 +224,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0);
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang());
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.error !== "CANCELLED") notify(r.error, r.code);

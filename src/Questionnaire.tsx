@@ -5,13 +5,14 @@ import { type Answers, DEFAULT_ANSWERS } from "./types";
 import { GButton, Skin } from "./ui";
 import { askSettings, deviceName, runningGame, useChat } from "./useChat";
 
-const KEY = "decky-gemi-answers";
+const KEY = "decky-sage-answers";
+const OLD_KEY = "decky-gemi-answers";
 const horizontal = { "flow-children": "horizontal" } as any;
 
 /** Últimas respostas (ou o padrão na primeira vez). */
 export const loadAnswers = (): Answers => {
   try {
-    return { ...DEFAULT_ANSWERS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    return { ...DEFAULT_ANSWERS, ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? "{}") };
   } catch {
     return DEFAULT_ANSWERS;
   }
@@ -47,7 +48,7 @@ function QuestionnaireModal({ game, device, closeModal }: { game: string; device
         <Row label={t("rRes")} value={a.res} onPick={(res) => setA({ ...a, res })}
           options={[["720p", "720p"], ["800p", "800p"], ["1200p", "1200p"]]} />
         <Row label={t("rFps")} value={a.fps} onPick={(fps) => setA({ ...a, fps })}
-          options={[[30, "30"], [40, "40"], [60, "60"]]} />
+          options={[[30, "30"], [40, "40"], [60, "60"], [120, "120"]]} />
         <Row label={t("rFg")} value={a.fg} onPick={(fg) => setA({ ...a, fg })} options={yesNo} />
         <Row label={t("rFsr")} value={a.fsr} onPick={(fsr) => setA({ ...a, fsr })} options={yesNo} />
         <Row label={t("rPrio")} value={a.prio} onPick={(prio) => setA({ ...a, prio })}

@@ -11,7 +11,7 @@ import { disposeChat } from "./useChat";
 export default definePlugin(() => {
   routerHook.addRoute(ROUTE, () => <MainPage />, { exact: true });
   return {
-    name: "Decky-Gemi",
+    name: "Decky-Sage",
     titleView: <div className={staticClasses.Title}>{t("app")}</div>,
     content: <QamPanel />,
     icon: <FaSearch />,
