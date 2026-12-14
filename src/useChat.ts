@@ -12,7 +12,7 @@ function loadSpoiler(): boolean {
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", pendingThumb: "", game: "", audioOk: true };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumb: "", game: "", audioOk: true };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -203,8 +203,6 @@ export const listen = async (key: number) => {
 
 interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number; proton?: boolean }
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number }
-
 let run = 0;
 let retry: { out: Outgoing; keepDraft: boolean } | null = null;
 let undo: (() => void) | null = null;
@@ -214,6 +212,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   const id = ++run;
   const hasAudio = out.audio > 0;
   const draft = state.draft;
+  update({ exhausted: "", quota: "" });
   update({
     pending: out.question || (hasAudio ? "🎤" : "📷"), pendingThumb: out.shot ? out.thumb : "",
     ...(keepDraft ? {} : { draft: "" }),
@@ -230,7 +229,9 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
     const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), out.proton ? runningAppId() : "", !!out.proton);
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
-      if (r.error !== "CANCELLED") notify(r.error, r.code);
+      if (r.ai) setAiName(r.ai);
+      if (r.error === "EXHAUSTED") update({ exhausted: r.who ?? "" });
+      else if (r.error !== "CANCELLED") notify(r.error, r.code);
       if (r.error === "QUOTA" || r.error === "MODEL") {
         retry = { out, keepDraft }; // depois de escolher o modelo, reenvia esta mensagem
         update({ quota: r.model ?? "" });
@@ -349,7 +350,7 @@ export const askSettings = async (a: Answers) => {
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory();
-  update({ messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
+  update({ exhausted: "", messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
   retry = null;
   fulls.clear();
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));
@@ -361,7 +362,7 @@ export const changeProvider = async (action: "set" | "install" | "uninstall", id
   if (state.recording || state.audio) await cancelAudio();
   await (action === "set" ? setProvider : action === "install" ? installProvider : uninstallProvider)(id);
   retry = null;
-  update({ quota: "" });
+  update({ quota: "", exhausted: "" });
   await loadChat();
 };
 

@@ -33,7 +33,7 @@ export default function AiStore({ providers, onDone, closeModal }: { providers: 
         {providers.filter((p) => p.id !== "google").map((p) => (
           <div key={p.id} className="px-panel px-ai-card">
             <b>{p.name}</b>
-            <div className="px-sub">{t("aiDesc")}</div>
+            <div className="px-sub">{t(`aiDesc_${p.id}`)}</div>
             {busy === p.id && <div className="px-bar"><i style={{ width: `${progress}%` }} /></div>}
             <GButton on disabled={p.installed || !!busy} onClick={() => install(p.id)}>
               {t(p.installed ? "aiInstalled" : busy === p.id ? "aiInstalling" : "aiInstall")}

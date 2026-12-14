@@ -22,7 +22,7 @@ export default function MainPage() {
 
   useEffect(() => {
     loadChat()
-      .then((s) => { if (!s.has_key) notify("NO_KEY"); })
+      .then((s) => { if (!s.ready) notify("NO_KEY"); })
       .catch(() => notify("ERR"));
   }, []);
 

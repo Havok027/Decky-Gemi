@@ -62,7 +62,7 @@ export const CSS_ALL = `
   letter-spacing: 1px; pointer-events: none; z-index: 1; }
 
 /* ---- chat no menu rápido ---- */
-.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 0 10px; box-sizing: border-box; overflow: hidden; }
+.px-chat { display: flex; flex-direction: column; gap: 6px; padding: 0 16px; box-sizing: border-box; overflow: hidden; }
 .px-list { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; padding: 4px 4px 4px 2px; }
 .px-list::-webkit-scrollbar { display: block; width: 6px; }
 .px-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.4); border-radius: 3px; }
@@ -172,7 +172,8 @@ export const CSS_ALL = `
 
 /* ---- 0.1.19: chat ocupa quase tudo; base compacta e fixa ---- */
 .px-qam.px-chat { --px-h: 32px; gap: 4px; }
-.px-chat .px-controls { gap: 4px; }
+.px-chat .px-controls { gap: 4px; padding: 2px 4px 4px; }
+.px-chat .px-head { padding: 4px 4px 0; }
 .px-chat .px-composer { padding: 6px; gap: 4px; }
 .px-glass-scope .px-composer .px-input input { height: 36px !important; }
 .px-chat .px-controls .px-own { height: 32px !important; min-height: 0 !important; }
@@ -197,7 +198,8 @@ export const CSS_ALL = `
 .px-glass-scope .px-tabs .DialogButton.px-own.px-on { background: #2b3340 !important; border-color: #4b6bff !important;
   box-shadow: 0 0 10px rgba(75,107,255,.55) !important; }
 .px-glass-scope .px-tabs .DialogButton.px-own.gpfocus { background: #3b4554 !important; box-shadow: 0 0 0 2px #fff !important; }
-.px-cl-log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.px-order { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; gap: 4px; margin-bottom: 4px; }
+.px-glass-scope .px-order .DialogButton.px-own { min-width: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 6px !important; height: 34px !important; }
 .px-ai-card { display: flex; flex-direction: column; gap: 8px; }
 .px-bar { height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.14); }
 .px-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4b6bff, #b45cff); transition: width 120ms linear; }

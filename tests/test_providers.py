@@ -1,7 +1,6 @@
-"""Instalação/remoção de IAs e conversão de mensagens do Claude."""
+"""Instalação, ordem e conversão de mensagens."""
 import asyncio
 import importlib.util
-import json
 import logging
 import sys
 import tempfile
@@ -25,29 +24,26 @@ def load_main():
 
 
 class ProviderTest(unittest.TestCase):
-    def test_install_and_uninstall(self):
+    def test_install_order_uninstall(self):
+        plugin, run = load_main().Plugin(), asyncio.run
+        run(plugin.install_provider("groq"))
+        run(plugin.move_provider("groq", -1))
+        self.assertEqual(run(plugin.get_state())["providers"][0]["id"], "groq")
+        run(plugin.uninstall_provider("groq"))
+        self.assertEqual(run(plugin.get_state())["provider"], "google")
+
+    def test_claude_removed(self):
         plugin = load_main().Plugin()
-        run = asyncio.run
-        run(plugin.set_key("g" * 30))
-        run(plugin.install_provider("claude"))
-        state = run(plugin.get_state())
-        self.assertEqual(state["provider"], "claude")  # sem chave: o Claude é local
-        run(plugin.uninstall_provider("claude"))
-        state = run(plugin.get_state())
-        self.assertEqual((state["provider"], state["has_key"]), ("google", True))
-        with open(plugin._cfg(), encoding="utf-8") as fh:
-            self.assertNotIn("claude", json.load(fh).get("installed", []))
+        plugin._save(plugin._cfg(), {"provider": "claude", "installed": ["claude"], "claude": {"model": "x"}})
+        plugin._drop_claude()
+        self.assertEqual(plugin._load(plugin._cfg(), {}), {"provider": "google", "installed": []})
 
-    def test_claude_input(self):
-        import claude
+    def test_image_message(self):
+        import openai_compat
 
-        blocks = claude.build_input([
-            {"role": "user", "parts": [{"text": "oi"}]},
-            {"role": "model", "parts": [{"text": "olá"}]},
-            {"role": "user", "parts": [{"text": "e isto?"}, {"inlineData": {"mimeType": "image/png", "data": "AA"}}]},
-        ])
-        self.assertEqual([b["type"] for b in blocks], ["text", "text", "image"])
-        self.assertIn("User: oi", blocks[0]["text"])
+        out = openai_compat.messages([{"role": "user", "parts": [
+            {"text": "isto?"}, {"inlineData": {"mimeType": "image/png", "data": "AA"}}]}], "s")
+        self.assertEqual(out[1]["content"][1]["image_url"]["url"], "data:image/png;base64,AA")
 
 
 if __name__ == "__main__":
