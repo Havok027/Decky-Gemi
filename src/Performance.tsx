@@ -1,4 +1,4 @@
-import { ConfirmModal, ModalRoot, Navigation, showModal } from "@decky/ui";
+import { ModalRoot, Navigation, showModal } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { mangoStatus } from "./api";
 import { t } from "./i18n";
@@ -13,6 +13,28 @@ type Mango = { found: boolean; path: string; cmd: string; env: string; folder: s
 const TIMES = [20, 60, 180, 300, 600];
 const TIME_KEY = "decky-sage-perf-secs";
 const savedTime = (): number => { const n = Number(localStorage.getItem(TIME_KEY)); return TIMES.includes(n) ? n : 60; };
+
+/** Pergunta se o jogo está salvo e, ao confirmar, troca a pergunta por "Reiniciando…" até o reinício acabar. */
+function RestartModal({ onGo, closeModal }: { onGo: () => Promise<void>; closeModal?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    notify("restarting");
+    try { await onGo(); } finally { closeModal?.(); }
+  };
+  return (
+    <ModalRoot closeModal={busy ? undefined : closeModal} onCancel={busy ? undefined : closeModal}>
+      <Skin>
+        <b className="px-title">{busy ? `⏳ ${t("restarting")}` : t("confirmTitle")}</b>
+        <div className="px-hint">{busy ? t("restartingDesc") : t("confirmDesc")}</div>
+        {!busy && <div className="px-qz-row">
+          <GButton on onClick={() => void go()}>{t("confirmOk")}</GButton>
+          <GButton onClick={closeModal}>{t("back")}</GButton>
+        </div>}
+      </Skin>
+    </ModalRoot>
+  );
+}
 
 function PerformanceModal({ game, device, closeModal }: { game: string; device: string; closeModal?: () => void }) {
   const appid = runningAppId();
@@ -40,17 +62,16 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
   };
   /** Pergunta se o jogo está salvo e só então fecha e reabre com o MangoHud. */
   const restart = (configure: boolean) => showModal(
-    <ConfirmModal strTitle={t("confirmTitle")} strDescription={t("confirmDesc")} strOKButtonText={t("confirmOk")}
-      onOK={async () => {
-        saveAnswers(a, appid);
-        if (configure) {
-          const r = await enableMango(appid, mango?.env ?? "", mango?.script ?? "");
-          if (r !== "ok") { notify("cfgFail"); return; }
-          setArmed(true);
-        }
-        closeModal?.();
-        if (!(await restartGame())) notify("cfgFail");
-      }} />,
+    <RestartModal onGo={async () => {
+      saveAnswers(a, appid);
+      if (configure) {
+        const r = await enableMango(appid, mango?.env ?? "", mango?.script ?? "");
+        if (r !== "ok") { notify("cfgFail"); return; }
+        setArmed(true);
+      }
+      closeModal?.();
+      if (!(await restartGame())) notify("cfgFail");
+    }} />,
   );
   const restore = async () => { if (await restoreLaunchOptions(appid)) { setArmed(false); notify("restored"); } };
   const up = (v: string) => setA({ ...a, up: v as Answers["up"], fsr: v === "fsr4" });
