@@ -25,7 +25,7 @@ Las fotos se tomaron en la fase Decky-Gemi, antes del cambio de nombre.
 - Atajos de juego que hacen la captura por ti: ¿Qué es esto en pantalla y para qué sirve?, ¿Cómo funciona esto?, ¿A dónde voy ahora?, ¿Cómo vencer esto?, ¿Cuál es el próximo objetivo?
 - Cada pregunta informa a la IA del equipo real (nombre, SteamOS, pantalla y RAM), así las respuestas sirven para tu portátil y no solo para la Steam Deck.
 - **Mejores ajustes**: cuestionario por juego (resolución, FPS objetivo de 30 a 120, framegen, FSR 4 mod, prioridad) con TDP sugerido en la respuesta.
-- **Analizar rendimiento**: mide CPU, GPU, temperaturas, ventilador, consumo y batería durante 20 s, junto con los **FPS y el 1% low de MangoHud**. Indicas la meta de FPS, el escalador (ninguno, FSR o FSR 4 mod) y el framegen; la IA los compara con lo medido, señala el cuello de botella, evalúa el escalador y el framegen, y sugiere el mejor Proton.
+- **Analizar rendimiento**: mide CPU, GPU, temperaturas, ventilador, consumo y batería durante el tiempo que elijas (de 20 s a 10 min), con la tendencia a lo largo de la medición, junto con los **FPS y el 1% low de MangoHud**. Indicas la meta de FPS, el escalador (ninguno, FSR o FSR 4 mod) y el framegen; la IA los compara con lo medido, señala el cuello de botella, evalúa el escalador y el framegen, y sugiere el mejor Proton.
 - Estilo de respuesta (Corta, Normal o Detallada) y modo Sin spoilers.
 - **Cambio automático de modelo y de IA** cuando se agota la cuota, con aviso en el chat y opción de elegir otro modelo.
 - Botones Parar y Copiar, y una notificación cuando llega la respuesta con el menú cerrado.

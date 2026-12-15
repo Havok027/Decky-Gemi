@@ -25,7 +25,7 @@ As fotos foram tiradas na fase Decky-Gemi, antes da troca de nome.
 - Atalhos de jogo, que tiram o print sozinhos: O que é isso na tela, e o que ela faz?, Como isto funciona?, Para onde vou agora?, Como vencer isto?, Qual o próximo objetivo?
 - Toda pergunta informa o aparelho real à IA (nome, SteamOS, tela e RAM), então as respostas servem para o seu modelo, não só para o Steam Deck.
 - **Melhores configurações**: questionário por jogo (resolução, FPS alvo de 30 a 120, framegen, FSR 4 mod, prioridade) com TDP sugerido na resposta.
-- **Analisar desempenho**: mede CPU, GPU, temperaturas, fan, consumo e bateria por 20 s, junto com o **FPS e o 1% low do MangoHud**. Você informa a meta de FPS, o upscale (nenhum, FSR ou FSR 4 mod) e o framegen; a IA compara com o medido, aponta o gargalo, avalia o upscale e o framegen e sugere o melhor Proton.
+- **Analisar desempenho**: mede CPU, GPU, temperaturas, fan, consumo e bateria pelo tempo que você escolher (de 20 s a 10 min), com tendência ao longo da medição, junto com o **FPS e o 1% low do MangoHud**. Você informa a meta de FPS, o upscale (nenhum, FSR ou FSR 4 mod) e o framegen; a IA compara com o medido, aponta o gargalo, avalia o upscale e o framegen e sugere o melhor Proton.
 - Estilo de resposta (Curta, Normal ou Detalhada) e modo Sem spoilers.
 - **Troca automática de modelo e de IA** quando a cota acaba, com aviso no chat e opção de escolher outro modelo.
 - Botões Parar, Copiar e notificação quando a resposta chega com o menu fechado.

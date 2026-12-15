@@ -25,7 +25,7 @@ The photos were taken during the Decky-Gemi phase, before the rename.
 - Game shortcuts that take the screenshot for you: What is this on screen, and what does it do?, How does this work?, Where do I go now?, How do I beat this?, What is my next objective?
 - Every question tells the AI your real device (name, SteamOS, screen and RAM), so answers fit your handheld, not just the Steam Deck.
 - **Best settings**: per-game questionnaire (resolution, target FPS from 30 to 120, frame generation, FSR 4 mod, priority) with a suggested TDP in the answer.
-- **Analyze performance**: measures CPU, GPU, temperatures, fan, power and battery for 20 s, together with the **FPS and 1% low from MangoHud**. You set the target FPS, the upscaler (none, FSR or FSR 4 mod) and frame generation; the AI compares them with the measurements, points out the bottleneck, judges the upscaler and frame generation, and suggests the best Proton.
+- **Analyze performance**: measures CPU, GPU, temperatures, fan, power and battery for the time you choose (20 s to 10 min), with the trend over the measurement, together with the **FPS and 1% low from MangoHud**. You set the target FPS, the upscaler (none, FSR or FSR 4 mod) and frame generation; the AI compares them with the measurements, points out the bottleneck, judges the upscaler and frame generation, and suggests the best Proton.
 - Answer style (Short, Normal or Detailed) and a No spoilers mode.
 - **Automatic model and AI switch** when the quota runs out, with a notice in the chat and the option to pick another model.
 - Stop and Copy buttons, plus a notification when the answer arrives with the menu closed.

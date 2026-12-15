@@ -38,6 +38,16 @@ def _usage(a: List[int], b: List[int]) -> float:
     return 100.0 * (total - idle) / total if total > 0 else 0.0
 
 
+def _summary(name: str, v: List[float]) -> str:
+    """avg/min/max; com amostras suficientes, também p95 e a tendência (primeiro vs último terço da medição)."""
+    out = f"{name}: avg {sum(v) / len(v):.1f} / min {min(v):.1f} / max {max(v):.1f}"
+    if len(v) >= 30:
+        s = sorted(v)
+        third = len(v) // 3
+        out += f" / p95 {s[int(len(s) * 0.95)]:.1f}; trend {sum(v[:third]) / third:.1f} -> {sum(v[-third:]) / third:.1f}"
+    return out
+
+
 class Metrics:
     """Mede o aparelho por alguns segundos (sysfs) e, se existir, lê o log do MangoHud para o FPS."""
 
@@ -157,8 +167,28 @@ class Metrics:
         except OSError:
             pass
         env = f"MANGOHUD_CONFIG=output_folder={folder},autostart_log=1"
-        return {"found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": f"{env} mangohud %command%",
+        script = self._script(folder)
+        return {"script": script, "found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": f"{env} mangohud %command%",
                 "env": env, "folder": folder, "launched": self._launched(folder)}
+
+    def _script(self, folder: str) -> str:
+        """Wrapper curto (~/.dsmango): comandos de inicialização grandes não precisam carregar o MangoHud inteiro."""
+        if not self.home:
+            return ""
+        path = os.path.join(self.home, ".dsmango")
+        body = ("#!/bin/sh\n"
+                f'export MANGOHUD_CONFIG="${{MANGOHUD_CONFIG:+$MANGOHUD_CONFIG,}}output_folder={folder},autostart_log=1"\n'
+                'exec mangohud "$@"\n')
+        try:
+            if _read(path) != body.strip():
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(body)
+            st = os.stat(self.home)
+            os.chown(path, st.st_uid, st.st_gid)
+            os.chmod(path, 0o755)
+            return path
+        except OSError:
+            return ""
 
     def _launched(self, folder: str) -> bool:
         """Algum processo foi aberto com o nosso MANGOHUD_CONFIG? (o jogo foi reiniciado com o comando)"""
@@ -222,7 +252,7 @@ class Metrics:
             with open(path, "rb") as fh:
                 head = fh.read(4096).decode("utf-8", "ignore").splitlines()
                 fh.seek(0, os.SEEK_END)
-                fh.seek(max(0, fh.tell() - 1_500_000))
+                fh.seek(max(0, fh.tell() - min(60_000_000, max(1_500_000, int(window * 60 * 300)))))
                 tail = fh.read().decode("utf-8", "ignore").replace("\x00", "").splitlines()[1:]  # NUL: log esvaziado com o jogo gravando
             header = next(line for line in head if line.startswith("fps,"))
             cols = header.split(",")
@@ -235,7 +265,11 @@ class Metrics:
             if len(fts) < 10:
                 return ""
             low = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.99))]
-            return f"FPS (MangoHud log): avg {sum(fps) / len(fps):.0f}, 1% low {low:.0f}"
+            low01 = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.999))]
+            third = max(1, len(fps) // 3)
+            return (f"FPS (MangoHud log): avg {sum(fps) / len(fps):.0f}, 1% low {low:.0f}, 0.1% low {low01:.0f}, "
+                    f"min {min(fps):.0f}, max {max(fps):.0f}; first third avg {sum(fps[:third]) / third:.0f} -> last third "
+                    f"{sum(fps[-third:]) / third:.0f} ({len(fps)} frames)")
         except Exception:
             return ""
 
@@ -313,7 +347,8 @@ class Metrics:
             for key, val in snap.items():
                 if val is not None:
                     series.setdefault(key, []).append(val)
-        lines = [f"{k}: avg {sum(v) / len(v):.1f} / min {min(v):.1f} / max {max(v):.1f}" for k, v in series.items()]
+        lines = [_summary(k, v) for k, v in series.items()]
+        lines.insert(0, f"Measured over {seconds} s ({len(next(iter(series.values()), []))} samples, 1 per second)")
         status = _read(self._bat + "/status") if self._bat else ""
         if status:
             lines.append(f"Battery status: {status}")

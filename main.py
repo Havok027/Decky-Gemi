@@ -35,7 +35,7 @@ def optional(module: str, name: str) -> Any:
 PROTON_TAIL = ("Also recommend the best Proton version for this game (installed or one to install), given the detected one "
                "and its launch flags, and say it comes from your general knowledge, not live ProtonDB data.")
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
-PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
+PERF_TAIL = ("Use the trend values (first vs last third of the measurement) to spot thermal throttling or drops over time. Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
              "compare the measured FPS with the target FPS, assess whether the chosen upscaler (FSR, FSR 4 mod) and frame generation help or hurt "
              "given the numbers, and suggest concrete changes (render resolution, upscaler, frame generation on/off, graphics settings, FPS limit). "
              "ALWAYS state a suggested TDP in watts, inside this device's real TDP range. If a metric is missing, say so. Keep it short.")
@@ -386,7 +386,7 @@ class Plugin:
         GEN["n"] += 1
         gen = GEN["n"]
         if metrics and self._metrics:
-            block = await self._metrics.sample(max(1, min(int(metrics), 60)), lambda: gen != GEN["n"])
+            block = await self._metrics.sample(max(1, min(int(metrics), 600)), lambda: gen != GEN["n"])
             if block is None:
                 return {"error": "CANCELLED"}
             extra = f"[{extra[:2500]}\nMeasured on the device while the user played:\n{block}\n{PERF_TAIL}]"
