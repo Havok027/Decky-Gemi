@@ -186,6 +186,21 @@ class Metrics:
             except OSError:
                 pass
 
+    def reset_logs(self) -> None:
+        """Esvazia o log da sessão (fica só o cabeçalho): o jogo continua gravando e a próxima análise mede só dados novos."""
+        for f in glob.glob(os.path.join(self.folder(), "*.csv")):
+            try:
+                with open(f, "rb") as fh:
+                    head = fh.read(8192)
+                idx = head.find(b"\nfps,")
+                end = head.find(b"\n", idx + 1) + 1 if idx >= 0 else 0
+                if end > 0 and not f.endswith("_summary.csv"):
+                    os.truncate(f, end)
+                else:
+                    os.remove(f)
+            except OSError:
+                pass
+
     def prune_logs(self) -> None:
         """Apaga os logs antigos da nossa pasta e mantém só o mais recente (o do jogo aberto), para não haver ruído."""
         files = glob.glob(os.path.join(self.folder(), "*.csv"))
@@ -208,11 +223,11 @@ class Metrics:
                 head = fh.read(4096).decode("utf-8", "ignore").splitlines()
                 fh.seek(0, os.SEEK_END)
                 fh.seek(max(0, fh.tell() - 1_500_000))
-                tail = fh.read().decode("utf-8", "ignore").splitlines()[1:]
+                tail = fh.read().decode("utf-8", "ignore").replace("\x00", "").splitlines()[1:]  # NUL: log esvaziado com o jogo gravando
             header = next(line for line in head if line.startswith("fps,"))
             cols = header.split(",")
             ift, ife, iel = cols.index("frametime"), cols.index("fps"), cols.index("elapsed")
-            rows = [r.split(",") for r in tail if r and not r.startswith("fps,") and r.count(",") >= len(cols) - 1]
+            rows = [r.split(",") for r in tail if r and not r.startswith("fps,") and r.count(",") >= len(cols) - 1 and r.split(",")[iel].replace(".", "", 1).isdigit()]
             end = float(rows[-1][iel])
             rows = [r for r in rows if end - float(r[iel]) <= window * 1e9]
             fts = sorted(float(r[ift]) for r in rows)
@@ -304,5 +319,5 @@ class Metrics:
             lines.append(f"Battery status: {status}")
         mango = await asyncio.to_thread(self._mango, start, seconds)
         lines.append(mango or "FPS: not measured")
-        await asyncio.to_thread(self.clear_logs)  # o log já foi lido: não deixa ruído para a próxima análise
+        await asyncio.to_thread(self.reset_logs)  # o log já foi lido: esvazia, e a próxima análise parte do zero
         return "\n".join(lines)

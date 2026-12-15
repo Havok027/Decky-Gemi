@@ -36,7 +36,8 @@ PROTON_TAIL = ("Also recommend the best Proton version for this game (installed 
                "and its launch flags, and say it comes from your general knowledge, not live ProtonDB data.")
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
-             "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
+             "compare the measured FPS with the target FPS, assess whether the chosen upscaler (FSR, FSR 4 mod) and frame generation help or hurt "
+             "given the numbers, and suggest concrete changes (render resolution, upscaler, frame generation on/off, graphics settings, FPS limit). "
              "ALWAYS state a suggested TDP in watts, inside this device's real TDP range. If a metric is missing, say so. Keep it short.")
 DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica fora da fila (zera ao reiniciar)
 SYSTEM = ("You are a concise research assistant on a handheld gaming PC running SteamOS. The exact device is given "
