@@ -191,13 +191,15 @@ export const CSS_ALL = `
 /* ---- 0.3.0: seletor de IA e instalação ---- */
 .px-tabs { display: flex; gap: 4px; width: 100%; padding: 4px; box-sizing: border-box; border-radius: 16px;
   background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
-.px-glass-scope .px-tabs .DialogButton.px-own { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important;
-  height: 34px !important; margin: 0 !important; padding: 0 6px !important; background: transparent !important;
+.px-glass-scope .px-tabs .DialogButton.px-own { flex: 1 0 auto !important; min-width: 0 !important; width: auto !important; font-size: 12px !important;
+  height: 34px !important; margin: 0 !important; padding: 0 4px !important; background: transparent !important;
   border: 2px solid transparent !important; border-radius: 12px !important; display: flex !important;
   align-items: center !important; justify-content: center !important; }
 .px-glass-scope .px-tabs .DialogButton.px-own.px-on { background: #2b3340 !important; border-color: #4b6bff !important;
   box-shadow: 0 0 10px rgba(75,107,255,.55) !important; }
 .px-glass-scope .px-tabs .DialogButton.px-own.gpfocus { background: #3b4554 !important; box-shadow: 0 0 0 2px #fff !important; }
+.px-tabs { overflow-x: auto; }
+.px-glass-scope .px-tabs .DialogButton.px-own:last-child { flex: 0 0 30px !important; }
 .px-order { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px; gap: 4px; margin-bottom: 4px; }
 .px-glass-scope .px-order .DialogButton.px-own { min-width: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 6px !important; height: 34px !important; }
 .px-ai-card { display: flex; flex-direction: column; gap: 8px; }

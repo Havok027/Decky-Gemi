@@ -3,19 +3,13 @@ import { ConfirmModal, DropdownItem, Focusable, ModalRoot, Navigation, PanelSect
 import { useEffect, useState } from "react";
 import ProviderBar from "./ProviderBar";
 import { importKey, moveProvider, setEnabled, setKey, setAutoswitch, setModel, setSearch, setStyle, testKey } from "./api";
-import { t } from "./i18n";
+import { lang, t } from "./i18n";
 import { GButton, Skin } from "./ui";
 import { modelLabel } from "./models";
 import type { ModelInfo, ProviderInfo } from "./types";
 import { changeLang, changeProvider, loadChat, notify as toast, useChat } from "./useChat";
 
 const FALLBACK: ModelInfo[] = [{ id: "gemini-3.8-flash", group: "best" }];
-const KEY_URLS: Record<string, string> = {
-  google: "https://aistudio.google.com/apikey",
-  openrouter: "https://openrouter.ai/settings/keys",
-  groq: "https://console.groq.com/keys",
-};
-
 /** Testa a conexão e avisa o resultado; devolve o código para o status na tela. */
 const check = async () => {
   toast("testing");
@@ -26,19 +20,19 @@ const check = async () => {
 
 const MASK = "********";
 
-function KeyModal({ closeModal, onSaved, saved, provider }: { closeModal?: () => void; onSaved: () => void; saved: boolean; provider: string }) {
+function KeyModal({ closeModal, onSaved, saved, provider }: { closeModal?: () => void; onSaved: () => void; saved: boolean; provider: ProviderInfo }) {
   const [value, setValue] = useState(saved ? MASK : "");
   const save = async () => {
-    if (!(await setKey(value))) return toast("BAD_KEY");
+    if (!(await setKey(value, provider.id))) return toast("BAD_KEY");
     closeModal?.();
     onSaved();
   };
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
-        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}>{t(provider === "google" ? "help" : `help_${provider}`)}</div>
-        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(KEY_URLS[provider]); }}>{t("getkey")}</GButton>
-        <TextField label={t("apikey")} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value.replace(/^\*+/, ""))} />
+        <div style={{ whiteSpace: "pre-line", fontSize: 12, opacity: 0.85 }}><b className="px-title">{provider.name}</b>{"\n"}{provider.help[lang()]}</div>
+        <GButton onClick={() => { closeModal?.(); Navigation.NavigateToExternalWeb(provider.key_url); }}>{t("getkey")}</GButton>
+        <TextField label={`${t("apikey")} · ${provider.name}`} value={value} bIsPassword focusOnMount onChange={(e) => setValue(e.target.value.replace(/^\*+/, ""))} />
         <div className="px-modal-actions">
           <GButton disabled={!value.trim() || value === MASK} onClick={() => void save()}>{t("save")}</GButton>
           <GButton onClick={() => closeModal?.()}>{t("close")}</GButton>
@@ -116,9 +110,9 @@ export default function Settings() {
           <div className="px-hint">{t("keyhint")}</div>
         </PanelSectionRow>
       )}
-      {row(`${t("apikey")}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal provider={provider} onSaved={saved} saved={hasKey} />))}
+      {current && row(`${t("apikey")} ${current.name}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal provider={current} onSaved={saved} saved={hasKey} />))}
       {row(t("key"), () => void pickIni())}
-      {provider !== "google" && (
+      {current?.privacy && (
         <PanelSectionRow>
           <div className="px-hint">{t("privacy")}</div>
         </PanelSectionRow>
@@ -129,7 +123,7 @@ export default function Settings() {
           <div className="px-hint">{t(status || "connected")}</div>
         </PanelSectionRow>
       )}
-      {provider === "google" && row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
+      {current?.search && row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
       {row(`${t("autoswitch")}: ${t(auto ? "on" : "off")}`, () => { setAuto(!auto); void setAutoswitch(!auto).then(load); })}
       <PanelSectionRow>
         <DropdownItem
