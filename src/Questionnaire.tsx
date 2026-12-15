@@ -3,23 +3,26 @@ import { useState } from "react";
 import { t } from "./i18n";
 import { type Answers, DEFAULT_ANSWERS } from "./types";
 import { GButton, Skin } from "./ui";
-import { askSettings, deviceName, runningGame, useChat } from "./useChat";
+import { askSettings, deviceName, runningAppId, runningGame, useChat } from "./useChat";
 
-const KEY = "decky-sage-answers";
-const OLD_KEY = "decky-gemi-answers";
 const horizontal = { "flow-children": "horizontal" } as any;
 
-/** Últimas respostas (ou o padrão na primeira vez). */
-export const loadAnswers = (): Answers => {
-  try {
-    return { ...DEFAULT_ANSWERS, ...JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? "{}") };
-  } catch {
-    return DEFAULT_ANSWERS;
-  }
+const BY_GAME = "decky-sage-answers-game";
+const byGame = (): Record<string, Answers> => {
+  try { return JSON.parse(localStorage.getItem(BY_GAME) ?? "{}"); } catch { return {}; }
 };
 
-const saveAnswers = (a: Answers) => {
-  try { localStorage.setItem(KEY, JSON.stringify(a)); } catch { /* sem armazenamento */ }
+/** Respostas salvas para ESTE jogo; null se o usuário nunca configurou (não se presume FSR, framegen etc.). */
+export const savedAnswers = (appid: string): Answers | null => {
+  const found = byGame()[appid];
+  return found ? { ...DEFAULT_ANSWERS, ...found } : null;
+};
+
+/** Respostas deste jogo ou, na primeira vez, o padrão. */
+export const loadAnswers = (appid = ""): Answers => savedAnswers(appid) ?? DEFAULT_ANSWERS;
+
+const saveAnswers = (a: Answers, appid: string) => {
+  try { localStorage.setItem(BY_GAME, JSON.stringify({ ...byGame(), [appid]: a })); } catch { /* sem armazenamento */ }
 };
 
 export function Row<T extends string | number | boolean>({ label, value, options, onPick, cols }:
@@ -37,7 +40,7 @@ export function Row<T extends string | number | boolean>({ label, value, options
 }
 
 function QuestionnaireModal({ game, device, closeModal }: { game: string; device: string; closeModal?: () => void }) {
-  const [a, setA] = useState<Answers>(loadAnswers);
+  const [a, setA] = useState<Answers>(() => loadAnswers(runningAppId()));
   const { pending } = useChat();
   const yesNo: Array<[boolean, string]> = [[true, t("yes")], [false, t("no")]];
   return (
@@ -54,7 +57,7 @@ function QuestionnaireModal({ game, device, closeModal }: { game: string; device
         <Row label={t("rPrio")} value={a.prio} onPick={(prio) => setA({ ...a, prio })}
           options={[["bat", t("p_bat")], ["bal", t("p_bal")], ["perf", t("p_perf")]]} />
         <div className="px-qz-row">
-          <GButton on disabled={!!pending} onClick={() => { saveAnswers(a); closeModal?.(); void askSettings(a); }}>{t("send")}</GButton>
+          <GButton on disabled={!!pending} onClick={() => { saveAnswers(a, runningAppId()); closeModal?.(); void askSettings(a); }}>{t("send")}</GButton>
         </div>
       </Skin>
     </ModalRoot>

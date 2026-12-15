@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { mangoStatus } from "./api";
 import { t } from "./i18n";
 import { enableMango, hasBackup, restartGame, restoreLaunchOptions } from "./launch";
-import { loadAnswers, Row } from "./Questionnaire";
+import { Row, savedAnswers } from "./Questionnaire";
 import { GButton, Skin } from "./ui";
 import { analyzePerformance, copyText, deviceName, notify, runningAppId, runningGame, useChat } from "./useChat";
 
@@ -19,23 +19,24 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
   const [backup, setBackup] = useState(hasBackup(runningAppId()));
   const appid = runningAppId();
   useEffect(() => { void mangoStatus().then(setMango).catch(() => setMango(null)); }, []);
-  const a = loadAnswers();
-  const summary = `${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}`;
+  const a = savedAnswers(appid); // só usa a configuração se o usuário a definiu para ESTE jogo
+  const summary = a ? `${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}` : "";
+  const ready = (m: Mango | null) => !!m?.launched && m.found; // log DESTA sessão do jogo (aberto com o comando)
   const run = () => { closeModal?.(); void analyzePerformance(sym, seen, a); };
   const start = async () => {
     const m = await mangoStatus().catch(() => null);
     setMango(m);
-    if (m && !m.found) setMissing(true); else run();
+    if (ready(m)) run(); else setMissing(true);
   };
   const recheck = async () => {
     const m = await mangoStatus().catch(() => null);
     setMango(m);
-    if (m?.found) run(); else notify(!m ? "logStill" : m.launched ? "logWait" : "logNoEnv");
+    if (ready(m)) run(); else notify(!m ? "logStill" : m.launched ? "logWait" : "logNoEnv");
   };
   const auto = async () => {
     if (!mango) return;
     const r = await enableMango(appid, mango.env);
-    if (r === "ok") { setConfigured(true); setBackup(true); notify("cfgOk"); } else notify(r === "own" ? "cfgOwn" : "cfgFail");
+    if (r === "ok") { setConfigured(true); setBackup(true); notify("cfgOk"); } else notify("cfgFail");
   };
   const restore = async () => { if (await restoreLaunchOptions(appid)) { setBackup(false); notify("restored"); } };
   return (
@@ -43,13 +44,13 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
       <Skin>
         <b className="px-title">📊 {t("q6")}</b>
         <div className="px-hint">{game} · {device}</div>
-        <div className="px-hint">{summary}</div>
+        {!!summary && <div className="px-hint">{summary}</div>}
         {!missing && <>
           <Row label={t("rSym")} value={sym} onPick={setSym} cols="g3"
             options={[["1", t("sym1")], ["2", t("sym2")], ["3", t("sym3")], ["4", t("sym4")], ["5", t("sym5")]]} />
           <Row label={t("rSeen")} value={seen} onPick={setSeen} cols="g3"
             options={[[0, t("unk")], [30, "30"], [40, "40"], [60, "60"], [120, "120"]]} />
-          {mango?.found && <div className="px-hint px-cl-log">{t("mangoOk")}</div>}
+          {ready(mango) && <div className="px-hint px-cl-log">{t("mangoOk")}</div>}
           <div className="px-hint">{t("perfInfo")}</div>
           <div className="px-qz-row">
             <GButton on disabled={!!pending} onClick={() => void start()}>{t("startPerf")}</GButton>
@@ -57,7 +58,7 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
           {backup && <GButton wide onClick={() => void restore()}>↩ {t("restoreOpts")}</GButton>}
         </>}
         {missing && mango && <>
-          <div className="px-hint">{t("logAsk")}</div>
+          <div className="px-hint">{t(mango.launched ? "logGone" : "logAsk")}</div>
           <div className="px-hint px-cl-log">{mango.cmd}</div>
           <GButton wide onClick={() => void copyText(mango.cmd)}>📋 {t("copy")}</GButton>
           <GButton wide disabled={!appid} onClick={() => void auto()}>⚙️ {t("autoCfg")}</GButton>

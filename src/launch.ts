@@ -3,15 +3,22 @@ import { Router } from "@decky/ui";
 const BACKUP = "decky-sage-launch-backup";
 const steam = (): any => (window as any).SteamClient;
 
-const load = (): Record<string, string> => {
-  try { return JSON.parse(localStorage.getItem(BACKUP) ?? "{}"); } catch { return {}; }
+/** orig = opções do usuário antes de mexermos; applied = o que gravamos (só restauramos se ele não editou depois). */
+type Saved = { orig: string; applied: string };
+
+const load = (): Record<string, Saved> => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BACKUP) ?? "{}");
+    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, typeof v === "string" ? { orig: v, applied: "" } : v as Saved]));
+  } catch { return {}; }
 };
-const save = (data: Record<string, string>) => {
+const save = (data: Record<string, Saved>) => {
   try { localStorage.setItem(BACKUP, JSON.stringify(data)); } catch { /* sem armazenamento */ }
 };
 
 /** Há opções originais guardadas deste jogo (o plugin mexeu nelas e ainda não restaurou). */
 export const hasBackup = (appid: string): boolean => !!appid && appid in load();
+export const anyBackup = (): boolean => Object.keys(load()).length > 0;
 
 /** Lê as opções de inicialização atuais do jogo; null se o Steam não responder. */
 const readOptions = (appid: number): Promise<string | null> => new Promise((resolve) => {
@@ -32,36 +39,71 @@ const readOptions = (appid: number): Promise<string | null> => new Promise((reso
   setTimeout(() => finish(null), 2500);
 });
 
+/** Encaixa o MangoHud nas opções que o usuário já tem, sem apagar nada dele. */
+export const mergeOptions = (cur: string, env: string): string => {
+  const opts = env.slice("MANGOHUD_CONFIG=".length);
+  let next = cur.trim();
+  const cfg = /MANGOHUD_CONFIG=("[^"]*"|'[^']*'|\S*)/;
+  const found = next.match(cfg);
+  if (found) {
+    // já existe um MANGOHUD_CONFIG: soma as nossas opções às dele (as nossas pasta/log valem)
+    const mine = found[1].replace(/^["']|["']$/g, "").split(",").filter((x) => x.trim() && !/^(output_folder|autostart_log)=/.test(x.trim()));
+    next = next.replace(cfg, `MANGOHUD_CONFIG=${[...mine, opts].join(",")}`);
+  } else if (next.includes("%command%")) {
+    next = `${env} ${next}`;
+  }
+  if (!/(^|[\s/])mangohud(\s|$)/.test(next)) {
+    next = next.includes("%command%")
+      ? next.replace("%command%", "mangohud %command%")
+      : `${env} mangohud %command%${next ? ` ${next}` : ""}`;
+  }
+  return next;
+};
+
 /** Liga o log do MangoHud nas opções de inicialização, guardando as originais para restaurar depois. */
-export const enableMango = async (appid: string, env: string): Promise<"ok" | "own" | "fail"> => {
+export const enableMango = async (appid: string, env: string): Promise<"ok" | "fail"> => {
   const id = Number(appid);
   const apps = steam()?.Apps;
   if (!id || !apps?.SetAppLaunchOptions) return "fail";
   const cur = await readOptions(id);
   if (cur === null) return "fail";
-  if (/mangohud/i.test(cur)) return "own"; // o usuário já usa o MangoHud: não mexe
-  const next = cur.includes("%command%")
-    ? `${env} ${cur.replace("%command%", "mangohud %command%")}`
-    : `${env} mangohud %command%${cur.trim() ? ` ${cur.trim()}` : ""}`;
+  const saved = load();
+  const orig = appid in saved ? saved[appid].orig : cur; // já mexemos antes: o original continua o mesmo
+  const next = mergeOptions(orig, env);
   try {
-    const saved = load();
-    if (!(appid in saved)) saved[appid] = cur;
+    saved[appid] = { orig, applied: next };
     save(saved);
     apps.SetAppLaunchOptions(id, next);
     return "ok";
   } catch { return "fail"; }
 };
 
-/** Devolve as opções originais do jogo. false se não havia nada a restaurar. */
+/** Devolve as opções originais do jogo (se o usuário as editou depois, respeita a edição). */
 export const restoreLaunchOptions = async (appid: string): Promise<boolean> => {
   const saved = load();
-  if (!appid || !(appid in saved)) return false;
+  const item = saved[appid];
+  if (!appid || !item) return false;
   try {
-    steam().Apps.SetAppLaunchOptions(Number(appid), saved[appid]);
+    const cur = await readOptions(Number(appid));
+    if (cur === null || !item.applied || cur.trim() === item.applied.trim()) steam().Apps.SetAppLaunchOptions(Number(appid), item.orig);
     delete saved[appid];
     save(saved);
     return true;
   } catch { return false; }
+};
+
+let seen = false;
+
+/** Quando a sessão do jogo aberta com o nosso MangoHud termina (fechou ou reiniciou): restaura as opções e apaga o log. */
+export const watchLaunch = async (active: () => Promise<boolean>, clean: () => Promise<void>): Promise<boolean> => {
+  const ids = Object.keys(load());
+  if (!ids.length) { seen = false; return false; }
+  if (await active()) { seen = true; return false; }
+  if (!seen) return false; // ainda não reiniciaram o jogo com o comando
+  seen = false;
+  for (const id of ids) await restoreLaunchOptions(id);
+  await clean();
+  return true;
 };
 
 /** Fecha e abre de novo o jogo em execução. */

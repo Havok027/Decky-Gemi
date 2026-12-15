@@ -1,8 +1,8 @@
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
-import { ask, cancelAsk, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot, setProvider, installProvider, uninstallProvider } from "./api";
-import { restoreLaunchOptions } from "./launch";
+import { ask, cancelAsk, mangoActive, mangoClean, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot, setProvider, installProvider, uninstallProvider } from "./api";
+import { watchLaunch } from "./launch";
 import { lang, langSetting, saveLangSetting, setAiName, t } from "./i18n";
 import type { Answers, ModelInfo, Msg } from "./types";
 
@@ -200,8 +200,14 @@ const onLimit = (level: number) => {
 };
 addEventListener("gemi_audio_level", onLimit);
 
+/** Sessão do jogo com o nosso MangoHud acabou (fechou ou reiniciou): restaura as opções e apaga o log. */
+const launchWatcher = setInterval(() => {
+  void watchLaunch(mangoActive, mangoClean).then((done) => { if (done) notify("restored"); }).catch(() => {});
+}, 6000);
+
 /** Chamado quando o plugin é descarregado. */
 export const disposeChat = () => {
+  clearInterval(launchWatcher);
   if (poller) clearInterval(poller);
   poller = undefined;
   removeEventListener("gemi_audio_level", onLimit);
@@ -329,20 +335,22 @@ const SYMPTOM: Record<string, string> = {
   "1": "stuttering", "2": "low FPS", "3": "overheating", "4": "battery drain", "5": "no specific problem, just optimize",
 };
 
-/** Mede o aparelho por 20 s (no backend) e manda ao Gemini para apontar gargalos. */
-export const analyzePerformance = async (sym: string, seen: number, a: Answers) => {
+/** Mede o aparelho por 20 s (no backend) e manda à IA para apontar gargalos. */
+export const analyzePerformance = async (sym: string, seen: number, a: Answers | null) => {
   if (state.pending || state.shooting || state.recording) return;
   const dev = await deviceName();
   const game = state.game;
-  const line = `📊 ${t("perfAsk", { game, device: dev })} · ${t(`sym${sym}`)}${seen ? ` · ${seen} fps` : ""} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}`;
-  const base = a.fg ? Math.round(a.fps / 2) : a.fps;
-  const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. `
-    + `Setup: render resolution ${a.res}, target FPS ${a.fps}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
-    + `FSR 4 mod ${a.fsr ? "yes" : "no"}, priority ${PRIO[a.prio]}. FPS the user sees: ${seen || "unknown"}.`;
+  const setup = a ? ` · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}` : "";
+  const line = `📊 ${t("perfAsk", { game, device: dev })} · ${t(`sym${sym}`)}${seen ? ` · ${seen} fps` : ""}${setup}`;
+  const base = a ? (a.fg ? Math.round(a.fps / 2) : a.fps) : 0;
+  const config = a
+    ? `Setup: render resolution ${a.res}, target FPS ${a.fps}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
+      + `${a.fsr ? "FSR 4 mod yes, " : ""}priority ${PRIO[a.prio]}. `
+    : "The user did not configure this game's setup: do NOT assume frame generation, FSR/upscaler mods or any target FPS. ";
+  const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. ${config}`
+    + `FPS the user sees: ${seen || "unknown"}.`;
   notify("collecting");
-  const appid = runningAppId();
   await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20, proton: true }, true);
-  if (await restoreLaunchOptions(appid)) notify("restored"); // devolve as opções de inicialização originais do jogo
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
