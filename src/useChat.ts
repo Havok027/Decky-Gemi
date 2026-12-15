@@ -3,6 +3,7 @@ import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { ask, cancelAsk, mangoActive, mangoClean, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot, setProvider, installProvider, uninstallProvider } from "./api";
 import { watchLaunch } from "./launch";
+import { protonInfo } from "./protondb";
 import { lang, langSetting, saveLangSetting, setAiName, t } from "./i18n";
 import type { Answers, ModelInfo, Msg } from "./types";
 
@@ -346,10 +347,11 @@ export const analyzePerformance = async (sym: string, a: Answers, secs = 60) => 
   const up = a.up === "none" ? "" : ` · ${UP[a.up]}`;
   const line = `📊 ${t("perfAsk", { game, device: dev })} · ${t(`sym${sym}`)} · 🎯 ${a.fps} fps · ${a.res}${up}${a.fg ? ` · ${t("fg")}` : ""}`;
   const base = a.fg ? Math.round(a.fps / 2) : a.fps;
+  const db = await protonInfo(runningAppId());
   const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. `
     + `Setup: render resolution ${a.res}, TARGET FPS ${a.fps}, upscaler ${UP[a.up]}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
     + `priority ${PRIO[a.prio]}. ${a.fg ? "With frame generation on, the measured FPS may include generated frames. " : ""}`
-    + `The measurement lasted ${secs} s of normal play. Compare the measured FPS with the target.`;
+    + `The measurement lasted ${secs} s of normal play. Compare the measured FPS with the target.${db ? ` ${db}` : ""}`;
   notify("collecting", undefined, { time: fmtTime(secs) });
   await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: secs, proton: true, target: a.fps }, true);
 };

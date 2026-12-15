@@ -65,6 +65,8 @@ export const mergeOptions = (cur: string, env: string): string => {
 export const wrap = (orig: string, script: string): string => {
   const cur = orig.trim();
   if (!cur.includes("%command%")) return `${script} %command%${cur ? ` ${cur}` : ""}`;
+  // gamescope e similares: o `--` separa as opções do jogo, então o MangoHud vai logo antes do %command%
+  if (/\s--\s+%command%/.test(cur)) return cur.replace("%command%", `${script} %command%`);
   const lead = cur.match(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)*/);
   const at = lead ? lead[0].length : 0;
   return `${cur.slice(0, at)}${script} ${cur.slice(at)}`;
