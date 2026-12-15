@@ -33,10 +33,10 @@ def optional(module: str, name: str) -> Any:
         return None
 
 PROTON_TAIL = ("Also recommend the best Proton version for this game (installed or one to install), given the detected one "
-               "and its launch flags. If a ProtonDB summary is given below, use it for the Proton and launch-option verdict and say it is "
+               "and its launch flags. If a ProtonDB summary or Steam Deck status is given in the request, use it for the Proton verdict and say it is "
                "community data; otherwise say your Proton advice comes from general knowledge, not live ProtonDB data.")
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
-PERF_TAIL = ("Answer in four short parts, in plain text. 1) Bottleneck: use the plugin's Findings; if they say no bottleneck was found, say so and do not invent one. "
+PERF_TAIL = ("Answer in four short parts, in plain text. 1) Bottleneck: use the plugin's Findings and never contradict them; if they say no bottleneck was found, say so, do not describe stutter or instability that the Findings do not list (min and max FPS alone do not prove it), and offer only optional improvements. "
              "2) Adjustments, ordered by expected effect, each with the reason and the expected result: FPS swings or stutter without heat or load -> cap the FPS at the target or lower "
              "and check the shader cache; hot with FPS falling -> lower TDP or GPU clock, or lower render resolution and upscaling; GPU saturated and below target -> lower render "
              "resolution, use or adjust FSR, lower heavy graphics settings; CPU-bound -> lower object density, shadows and view distance, try another Proton; power limit reached with low clocks -> "
@@ -410,7 +410,7 @@ class Plugin:
         if proton and self._metrics:
             info = await asyncio.to_thread(self._metrics.runtime_info, appid)
             db = ""
-            if self._protondb and appid.isdigit() and int(appid) < 10_000_000:  # atalhos de fora da Steam têm ids enormes
+            if self._protondb and "ProtonDB summary" not in extra and "ProtonDB: could not" not in extra and appid.isdigit() and int(appid) < 10_000_000:  # atalhos de fora da Steam têm ids enormes
                 db = await asyncio.to_thread(self._protondb.summary, appid)
             parts.insert(0, {"text": f"[{info}\n{PROTON_TAIL}{chr(10) + db if db else ''}]"})
         parts.insert(0, {"text": await self._device_line()})

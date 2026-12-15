@@ -13,7 +13,7 @@ class ProtonDB:
             return CACHE[appid]
         text = ""
         try:
-            req = urllib.request.Request(URL.format(appid), headers={"User-Agent": "Decky-Sage"})
+            req = urllib.request.Request(URL.format(appid), headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36", "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 data = json.loads(resp.read().decode("utf-8", "ignore"))
             if data.get("tier"):
