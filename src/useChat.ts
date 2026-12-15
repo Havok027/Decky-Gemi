@@ -2,6 +2,7 @@ import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { ask, cancelAsk, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot, setProvider, installProvider, uninstallProvider } from "./api";
+import { restoreLaunchOptions } from "./launch";
 import { lang, langSetting, saveLangSetting, setAiName, t } from "./i18n";
 import type { Answers, ModelInfo, Msg } from "./types";
 
@@ -25,9 +26,19 @@ export const runningGame = (): string => Router.MainRunningApp?.display_name ?? 
 export const runningAppId = (): string => String(Router.MainRunningApp?.appid ?? "");
 export const setDraft = (draft: string) => update({ draft });
 let poller: ReturnType<typeof setInterval> | undefined;
+/** Um chat por jogo: a chave é o appid do jogo aberto (com Contexto ligado); sem jogo, o chat geral. */
+let activeChat = "";
+let syncing = false;
+export const chatKey = (): string => (state.useGame && state.game ? runningAppId() || state.game : "");
+const syncChat = () => {
+  if (syncing || state.pending || chatKey() === activeChat) return;
+  syncing = true;
+  void loadChat().catch(() => {}).finally(() => { syncing = false; });
+};
 const pollGame = () => {
   const game = runningGame();
   if (game !== state.game) update({ game, ...(game ? {} : { quick: false }) });
+  syncChat();
 };
 /** Troca o idioma da interface (e das respostas); "auto" segue o idioma do Steam. */
 export const changeLang = (choice: string) => {
@@ -41,11 +52,13 @@ export const toggleSpoiler = () => {
   update({ spoiler: !state.spoiler });
   try { localStorage.setItem(SPOILER_KEY, state.spoiler ? "1" : "0"); } catch { /* sem armazenamento */ }
 };
-export const toggleGame = () => update({ useGame: !state.useGame });
+export const toggleGame = () => { update({ useGame: !state.useGame }); syncChat(); };
 
 /** Sincroniza com o histórico salvo no backend. */
 export const loadChat = async () => {
-  const saved = await getState();
+  const key = chatKey();
+  const saved = await getState(key);
+  if (!state.pending) activeChat = key;
   setAiName(saved.providers.find((p) => p.id === saved.provider)?.name ?? "Gemini");
   update({ audioOk: saved.audio_ok, models: saved.models, autoswitch: saved.autoswitch, ...(state.pending ? {} : { messages: saved.history }) });
   return saved;
@@ -226,7 +239,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), out.proton ? runningAppId() : "", !!out.proton);
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), runningAppId(), !!out.proton, activeChat);
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.ai) setAiName(r.ai);
@@ -293,12 +306,12 @@ export const sendChat = async () => {
 };
 
 /** Atalho de jogo: captura o print sozinho e envia a pergunta junto (ou só a pergunta, sem print). */
-export const quickAsk = async (question: string, withShot = true) => {
+export const quickAsk = async (question: string, withShot = true, extra = "") => {
   if (state.pending || state.shooting || state.recording) return;
   const auto = withShot && !state.shot; // print tirado por este atalho, não pelo botão Print
   if (auto) await attachShot(); // se falhar, a pergunta segue sem print
   const mine = auto ? state.thumb : "";
-  await submit({ question, audio: 0, shot: withShot && state.shot, thumb: state.thumb, photo: state.photo }, true);
+  await submit({ question, audio: 0, shot: withShot && state.shot, thumb: state.thumb, photo: state.photo, extra }, true);
   // Se o envio falhou ou foi parado, o print automático não fica anexado no botão Print.
   if (auto && state.shot && !state.pending && state.thumb === mine) await removeShot();
 };
@@ -307,7 +320,7 @@ let device = "";
 
 /** Nome do aparelho (lido uma vez do sistema). */
 export const deviceName = async (): Promise<string> => {
-  if (!device) device = (await getDevice().catch(() => "")) || "Steam Deck";
+  if (!device) device = (await getDevice().catch(() => "")) || "SteamOS handheld";
   return device;
 };
 
@@ -326,7 +339,9 @@ export const analyzePerformance = async (sym: string, seen: number, a: Answers) 
     + `Setup: render resolution ${a.res}, target FPS ${a.fps}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
     + `FSR 4 mod ${a.fsr ? "yes" : "no"}, priority ${PRIO[a.prio]}. FPS the user sees: ${seen || "unknown"}.`;
   notify("collecting");
+  const appid = runningAppId();
   await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20, proton: true }, true);
+  if (await restoreLaunchOptions(appid)) notify("restored"); // devolve as opções de inicialização originais do jogo
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
@@ -349,7 +364,7 @@ export const askSettings = async (a: Answers) => {
 
 export const clearChat = async () => {
   if (state.pending) return;
-  await clearHistory();
+  await clearHistory(activeChat);
   update({ exhausted: "", messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
   retry = null;
   fulls.clear();
