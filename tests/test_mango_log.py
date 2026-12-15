@@ -33,6 +33,25 @@ class MangoLogTest(unittest.TestCase):
             fh.write(rows(400, 200).replace("60,", "30,").encode())
         self.assertIn("avg 30", m._mango(time.time() - 5, 20))
 
+    def test_short_wrapper_script(self):
+        m = Metrics()
+        m.home = tempfile.mkdtemp()
+        st = m.mango_status()
+        self.assertTrue(os.access(st["script"], os.X_OK))
+        body = open(st["script"]).read()
+        self.assertIn("exec mangohud", body)
+        self.assertIn("output_folder=" + m.folder(), body)
+
+    def test_long_window_stats(self):
+        m = Metrics()
+        m.home = tempfile.mkdtemp()
+        os.makedirs(m.folder())
+        with open(os.path.join(m.folder(), "g.csv"), "w") as fh:
+            fh.write(HEAD + rows(0, 1200))
+        out = m._mango(time.time() - 5, 600)
+        self.assertIn("0.1% low", out)
+        self.assertIn("first third", out)
+
     def test_clear_logs_removes_all(self):
         m = Metrics()
         m.home = tempfile.mkdtemp()

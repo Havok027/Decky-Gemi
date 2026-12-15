@@ -36,7 +36,7 @@ const readOptions = (appid: number): Promise<string | null> => new Promise((reso
     reg = apps.RegisterForAppDetails(appid, (d: any) => finish(typeof d?.strLaunchOptions === "string" ? d.strLaunchOptions : ""));
     if (done) reg?.unregister?.();
   } catch { finish(null); }
-  setTimeout(() => finish(null), 2500);
+  setTimeout(() => finish(null), 4000);
 });
 
 /** Encaixa o MangoHud nas opções que o usuário já tem, sem apagar nada dele. */
@@ -61,7 +61,12 @@ export const mergeOptions = (cur: string, env: string): string => {
 };
 
 /** Liga o log do MangoHud nas opções de inicialização, guardando as originais para restaurar depois. */
-export const enableMango = async (appid: string, env: string): Promise<"ok" | "fail"> => {
+const wrap = (orig: string, script: string): string => {
+  const cur = orig.trim();
+  return cur.includes("%command%") ? cur.replace("%command%", `${script} %command%`) : `${script} %command%${cur ? ` ${cur}` : ""}`;
+};
+
+export const enableMango = async (appid: string, env: string, script = ""): Promise<"ok" | "fail"> => {
   const id = Number(appid);
   const apps = steam()?.Apps;
   if (!id || !apps?.SetAppLaunchOptions) return "fail";
@@ -69,11 +74,20 @@ export const enableMango = async (appid: string, env: string): Promise<"ok" | "f
   if (cur === null) return "fail";
   const saved = load();
   const orig = appid in saved ? saved[appid].orig : cur; // já mexemos antes: o original continua o mesmo
-  const next = mergeOptions(orig, env);
+  // Wrapper curto quando dá (não mexe no resto do comando, mesmo enorme); com mangohud já presente, só soma as opções
+  const next = script && !/mangohud/i.test(orig) ? wrap(orig, script) : mergeOptions(orig, env);
   try {
     saved[appid] = { orig, applied: next };
     save(saved);
     apps.SetAppLaunchOptions(id, next);
+    await new Promise((r) => setTimeout(r, 700));
+    const back = await readOptions(id); // o Steam pode recusar ou cortar opções muito longas: confere antes de reiniciar
+    if (back !== null && back.trim() !== next.trim()) {
+      apps.SetAppLaunchOptions(id, orig);
+      delete saved[appid];
+      save(saved);
+      return "fail";
+    }
     return "ok";
   } catch { return "fail"; }
 };

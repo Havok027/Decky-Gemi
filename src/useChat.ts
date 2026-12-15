@@ -20,8 +20,8 @@ const update = (patch: Partial<typeof state>) => {
   subscribers.forEach((notify) => notify());
 };
 
-export const notify = (key: string, code?: number) =>
-  toaster.toast({ title: t("app"), body: t(key) + ((key === "ERR" || key === "BUSY") && code ? ` (${code})` : "") });
+export const notify = (key: string, code?: number, vars?: Record<string, string>) =>
+  toaster.toast({ title: t("app"), body: t(key, vars) + ((key === "ERR" || key === "BUSY") && code ? ` (${code})` : "") });
 export const runningGame = (): string => Router.MainRunningApp?.display_name ?? "";
 export const runningAppId = (): string => String(Router.MainRunningApp?.appid ?? "");
 export const setDraft = (draft: string) => update({ draft });
@@ -335,10 +335,11 @@ const SYMPTOM: Record<string, string> = {
   "1": "stuttering", "2": "low FPS", "3": "overheating", "4": "battery drain", "5": "no specific problem, just optimize",
 };
 
+export const fmtTime = (s: number): string => (s < 60 ? `${s} s` : `${s / 60} min`);
 const UP = { none: "none", fsr: "FSR", fsr4: "FSR 4 mod" };
 
 /** Mede o aparelho por 20 s (no backend, com o FPS do MangoHud) e manda à IA para apontar gargalos. */
-export const analyzePerformance = async (sym: string, a: Answers) => {
+export const analyzePerformance = async (sym: string, a: Answers, secs = 60) => {
   if (state.pending || state.shooting || state.recording) return;
   const dev = await deviceName();
   const game = state.game;
@@ -348,9 +349,9 @@ export const analyzePerformance = async (sym: string, a: Answers) => {
   const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. `
     + `Setup: render resolution ${a.res}, TARGET FPS ${a.fps}, upscaler ${UP[a.up]}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
     + `priority ${PRIO[a.prio]}. ${a.fg ? "With frame generation on, the measured FPS may include generated frames. " : ""}`
-    + "Compare the measured FPS with the target.";
-  notify("collecting");
-  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20, proton: true }, true);
+    + `The measurement lasted ${secs} s of normal play. Compare the measured FPS with the target.`;
+  notify("collecting", undefined, { time: fmtTime(secs) });
+  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: secs, proton: true }, true);
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };

@@ -6,13 +6,18 @@ import { enableMango, hasBackup, restartGame, restoreLaunchOptions } from "./lau
 import { loadAnswers, Row, saveAnswers } from "./Questionnaire";
 import type { Answers } from "./types";
 import { GButton, Skin } from "./ui";
-import { analyzePerformance, copyText, deviceName, notify, runningAppId, runningGame, useChat } from "./useChat";
+import { analyzePerformance, copyText, deviceName, fmtTime, notify, runningAppId, runningGame, useChat } from "./useChat";
 
-type Mango = { found: boolean; path: string; cmd: string; env: string; folder: string; launched: boolean };
+type Mango = { found: boolean; path: string; cmd: string; env: string; folder: string; launched: boolean; script: string };
+
+const TIMES = [20, 60, 180, 300, 600];
+const TIME_KEY = "decky-sage-perf-secs";
+const savedTime = (): number => { const n = Number(localStorage.getItem(TIME_KEY)); return TIMES.includes(n) ? n : 60; };
 
 function PerformanceModal({ game, device, closeModal }: { game: string; device: string; closeModal?: () => void }) {
   const appid = runningAppId();
   const [sym, setSym] = useState("5");
+  const [secs, setSecs] = useState(savedTime);
   const [a, setA] = useState<Answers>(() => loadAnswers(appid)); // por jogo: o que o usuário ajustar fica salvo
   const { pending } = useChat();
   const [mango, setMango] = useState<Mango | null>(null);
@@ -23,7 +28,12 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
   const yesNo: Array<[boolean, string]> = [[true, t("yes")], [false, t("no")]];
   const summary = `${game} · ${device}`;
 
-  const run = () => { saveAnswers(a, appid); closeModal?.(); void analyzePerformance(sym, a); };
+  const run = () => {
+    saveAnswers(a, appid);
+    try { localStorage.setItem(TIME_KEY, String(secs)); } catch { /* sem armazenamento */ }
+    closeModal?.();
+    void analyzePerformance(sym, a, secs);
+  };
   const start = async () => {
     const m = await refresh();
     if (ready(m)) run(); else notify(!m ? "logStill" : m.launched ? "logWait" : "logNoEnv");
@@ -34,7 +44,7 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
       onOK={async () => {
         saveAnswers(a, appid);
         if (configure) {
-          const r = await enableMango(appid, mango?.env ?? "");
+          const r = await enableMango(appid, mango?.env ?? "", mango?.script ?? "");
           if (r !== "ok") { notify("cfgFail"); return; }
           setArmed(true);
         }
@@ -60,10 +70,11 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
         <Row label={t("rUp")} value={a.up} onPick={up} cols="g3"
           options={[["none", t("upNone")], ["fsr", t("upFsr")], ["fsr4", t("upFsr4")]]} />
         <Row label={t("rFg")} value={a.fg} onPick={(fg) => setA({ ...a, fg })} options={yesNo} />
+        <Row label={t("rTime")} value={secs} onPick={setSecs} cols="g3" options={TIMES.map((s): [number, string] => [s, fmtTime(s)])} />
         {on
           ? <><div className="px-hint px-cl-log">{t("mangoOk")}</div>
-              <div className="px-hint">{t("perfInfo")}</div>
-              <div className="px-qz-row"><GButton on disabled={!!pending} onClick={() => void start()}>{t("startPerf")}</GButton></div></>
+              <div className="px-hint">{t("perfInfo", { time: fmtTime(secs) })}</div>
+              <div className="px-qz-row"><GButton on disabled={!!pending} onClick={() => void start()}>{t("startPerf", { time: fmtTime(secs) })}</GButton></div></>
           : <><div className="px-hint">⚠️ {t(armed ? "armedRestart" : "needRestart")}</div>
               {armed
                 ? <GButton on wide disabled={!!pending} onClick={() => restart(false)}>🔄 {t("restartNow")}</GButton>
