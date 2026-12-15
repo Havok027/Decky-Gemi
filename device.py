@@ -32,6 +32,21 @@ class Device:
                 return " ".join(text.split())
         return ""
 
+    def os_name(self) -> str:
+        for line in _read("/etc/os-release").splitlines():
+            if line.startswith("PRETTY_NAME="):
+                return line.partition("=")[2].strip().strip("\"'")
+        return ""
+
+    def ram_gb(self) -> int:
+        for line in _read("/proc/meminfo").splitlines():
+            if line.startswith("MemTotal"):
+                try:
+                    return round(int(line.split()[1]) / 1048576)
+                except (IndexError, ValueError):
+                    return 0
+        return 0
+
     def name(self) -> str:
         if self._name is None:
             vendor = _clean(_read(DMI + "sys_vendor"))

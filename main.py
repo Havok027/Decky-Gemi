@@ -37,10 +37,12 @@ PROTON_TAIL = ("Also recommend the best Proton version for this game (installed 
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 PERF_TAIL = ("Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
              "compare with the target FPS and the setup, and suggest concrete changes (resolution/FSR, graphics settings, FPS limit). "
-             "ALWAYS state a suggested TDP in watts. If a metric is missing, say so. Keep it short.")
+             "ALWAYS state a suggested TDP in watts, inside this device's real TDP range. If a metric is missing, say so. Keep it short.")
 DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica fora da fila (zera ao reiniciar)
-SYSTEM = ("You are a concise research assistant on a Steam Deck. Answer in the user's "
-          "language, in short plain text without Markdown. Say when you are unsure.")
+SYSTEM = ("You are a concise research assistant on a handheld gaming PC running SteamOS. The exact device is given "
+          "in the [Device: ...] line of each message; never assume it is a Steam Deck unless that line says so. "
+          "Answer in the user's language, in short plain text without Markdown. Say when you are unsure.")
+MAX_CHATS = 30  # chats por jogo guardados; os mais antigos saem primeiro
 
 
 def parse_ini(text: str) -> Dict[str, str]:
@@ -99,6 +101,7 @@ class Plugin:
     _shot = optional("media", "Screenshot")
     _device = optional("device", "Device")
     _metrics = optional("metrics", "Metrics")
+    _dev_cache: Dict[str, str] = {}
 
     async def get_device(self) -> str:
         return await asyncio.to_thread(self._device.name) if self._device else ""
@@ -168,10 +171,39 @@ class Plugin:
     def _hist(self) -> str:
         return self._path(decky.DECKY_PLUGIN_RUNTIME_DIR, "history.json")
 
+    def _chats(self) -> Dict[str, List[Dict[str, Any]]]:
+        """Um chat por jogo (chave = appid). \"\" é o chat geral. Aceita o formato antigo (lista única)."""
+        data = self._load(self._hist(), {})
+        if isinstance(data, list):
+            return {"": data} if data else {}
+        return data if isinstance(data, dict) else {}
+
+    def _save_chat(self, chats: Dict[str, List[Dict[str, Any]]], chat: str, msgs: List[Dict[str, Any]]) -> None:
+        chats.pop(chat, None)
+        if msgs:
+            chats[chat] = msgs[-40:]
+        extra = [k for k in chats if k != ""][: max(0, len(chats) - MAX_CHATS)]
+        for key in extra:
+            chats.pop(key)
+        self._save(self._hist(), chats)
+
+    async def _device_line(self) -> str:
+        """Aparelho real (nome, SO, tela, RAM), enviado em toda pergunta para a IA não presumir Steam Deck."""
+        if "line" not in self._dev_cache:
+            def build() -> str:
+                dev, met = self._device, self._metrics
+                bits = [dev.name() if dev else "", dev.os_name() if dev else "",
+                        f"screen {met.screen()}" if met and met.screen() else "",
+                        f"{dev.ram_gb()} GB RAM" if dev and dev.ram_gb() else ""]
+                return "; ".join(b for b in bits if b)
+            self._dev_cache["line"] = await asyncio.to_thread(build)
+        info = self._dev_cache["line"]
+        return f"[Device: {info or 'unknown handheld PC'}. Use only this device's real specs (screen, TDP range, battery); do not assume it is a Steam Deck.]"
+
     async def mango_status(self) -> Dict[str, Any]:
         return await asyncio.to_thread(self._metrics.mango_status) if self._metrics else {"found": False, "cmd": ""}
 
-    async def get_state(self) -> Dict[str, Any]:
+    async def get_state(self, chat: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)
         have, off, usable = providers.installed(cfg), cfg.get("disabled", []), ready(cfg)
@@ -183,7 +215,7 @@ class Plugin:
                 "provider": prov.id, "audio_ok": "google" in usable if auto else prov.audio,
                 "providers": [{**providers.public(providers.PROVIDERS[p]), "installed": p in have, "enabled": p not in off,
                                "has_key": bool(providers.settings(dict(cfg), providers.PROVIDERS[p]).get("key"))} for p in listed],
-                "history": self._load(self._hist(), [])}
+                "history": [{k: v for k, v in m.items() if k != "ctx"} for m in self._chats().get(chat, [])]}
 
     async def set_enabled(self, pid: str, on: bool) -> None:
         cfg = self._load(self._cfg(), {})
@@ -310,15 +342,16 @@ class Plugin:
             return "NET"
         return ""
 
-    async def clear_history(self) -> None:
+    async def clear_history(self, chat: str = "") -> None:
         if self._recorder:
             self._recorder.clips.clear()
-        self._save(self._hist(), [])
+        chats = self._chats()
+        self._save_chat(chats, chat, [])
 
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
                   spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
-                  proton: bool = False) -> Dict[str, Any]:
+                  proton: bool = False, chat: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not ready(cfg):
             return {"error": "NO_KEY"}
@@ -328,9 +361,12 @@ class Plugin:
             block = await self._metrics.sample(max(1, min(int(metrics), 60)), lambda: gen != GEN["n"])
             if block is None:
                 return {"error": "CANCELLED"}
-            extra = f"[{extra[:1800]}\nMeasured on the device while the user played:\n{block}\n{PERF_TAIL}]"
-        history = self._load(self._hist(), [])
-        contents = [{"role": "model" if m["role"] == "model" else "user", "parts": [{"text": m["text"]}]}
+            extra = f"[{extra[:2500]}\nMeasured on the device while the user played:\n{block}\n{PERF_TAIL}]"
+        chats = self._chats()
+        history = chats.get(chat, [])
+        # o contexto enviado (medições, configurações) fica no histórico, para as perguntas seguintes
+        contents = [{"role": "model" if m["role"] == "model" else "user",
+                     "parts": [{"text": m["text"] + (f"\n{m['ctx']}" if m.get("ctx") else "")}]}
                     for m in [x for x in history if x["role"] != "system"][-10:]]
         clip = self._recorder.wav() if audio and self._recorder and self._recorder.pcm else b""
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
@@ -338,12 +374,13 @@ class Plugin:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
         directive, tokens = STYLES.get(cfg.get("style", "normal"), ("", 1024))
         if extra:
-            parts.insert(0, {"text": extra[:4000]})
+            parts.insert(0, {"text": extra[:8000]})
         if directive:
             parts.insert(0, {"text": directive})
         if proton and self._metrics:
             info = await asyncio.to_thread(self._metrics.runtime_info, appid)
             parts.insert(0, {"text": f"[{info}\n{PROTON_TAIL}]"})
+        parts.insert(0, {"text": await self._device_line()})
         if lang in LANGS:
             parts.insert(0, {"text": f"[Reply language: {LANGS[lang]}.]"})
         if spoiler:
@@ -447,10 +484,12 @@ class Plugin:
             question = f"📷 {question}".strip()
             if thumb.startswith("data:image/jpeg;base64,") and len(thumb) <= 40_000:
                 sent["thumb"] = thumb
+        if extra:
+            sent["ctx"] = extra[:6000]
         history += [{"role": "user", "text": question, **sent},
                     *([{"role": "system", "text": "", "sys": switched}] if switched else []),
                     {"role": "model", **{k: v for k, v in reply.items() if k != "clip"}}]
-        self._save(self._hist(), history[-40:])
+        self._save_chat(chats, chat, history)
         return reply
 
     def _drop_claude(self) -> None:

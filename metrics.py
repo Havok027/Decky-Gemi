@@ -148,9 +148,27 @@ class Metrics:
     def mango_status(self) -> Dict[str, Any]:
         """Há log do MangoHud? Se não, o comando de inicialização que grava um (sem gastar tokens de IA)."""
         files = self._logs()
-        folder = os.path.join(self.home, "MangoHud") if self.home else "/tmp/MangoHud"
-        cmd = f"MANGOHUD_CONFIG=output_folder={folder},autostart_log=1 mangohud %command%"
-        return {"found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": cmd}
+        folder = self.folder()
+        try:
+            os.makedirs(folder, exist_ok=True)  # o MangoHud não cria a pasta sozinho
+        except OSError:
+            pass
+        env = f"MANGOHUD_CONFIG=output_folder={folder},autostart_log=1,no_display"
+        return {"found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": f"{env} mangohud %command%", "env": env}
+
+    def folder(self) -> str:
+        return os.path.join(self.home, "MangoHud") if self.home else "/tmp/MangoHud"
+
+    def prune_logs(self) -> None:
+        """Apaga os logs antigos da nossa pasta e mantém só o mais recente (o do jogo aberto), para não haver ruído."""
+        files = glob.glob(os.path.join(self.folder(), "*.csv"))
+        keep = max((f for f in files if not f.endswith("_summary.csv")), key=os.path.getmtime, default="")
+        for f in files:
+            if f != keep:
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
 
     def _mango(self, since: float, window: float) -> str:
         """FPS e 1% low do log mais recente do MangoHud (só existe se o log estiver ligado)."""
@@ -240,6 +258,7 @@ class Metrics:
     async def sample(self, seconds: int, cancelled: Callable[[], bool]) -> Optional[str]:
         """Texto com média/mín/máx de cada métrica, ou None se for cancelado."""
         await asyncio.to_thread(self._discover)
+        await asyncio.to_thread(self.prune_logs)
         start = time.time()
         prev = await asyncio.to_thread(_stat)
         series: Dict[str, List[float]] = {}
