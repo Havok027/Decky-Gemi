@@ -359,19 +359,32 @@ export const analyzePerformance = async (sym: string, a: Answers, secs = 60) => 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
 
 /** Envia o questionário: o chat mostra uma linha curta; o Gemini recebe o contexto completo. */
-export const askSettings = async (a: Answers) => {
+export const askSettings = async (a: Answers, withShot = false) => {
   if (state.pending || state.shooting || state.recording) return;
   const dev = await deviceName();
   const game = state.game;
-  const line = `⚙️ ${t("q5ask", { game, device: dev })} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}`;
+  const auto = withShot && !state.shot; // print tirado por este envio, não pelo botão Print
+  if (auto) {
+    await new Promise((r) => setTimeout(r, 600)); // dá tempo de o menu fechar antes do print
+    await attachShot(); // se falhar, segue só com o questionário
+  }
+  const shot = withShot && state.shot;
+  const line = `⚙️ ${t("q5ask", { game, device: dev })} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}${shot ? " · 📷" : ""}`;
   const base = a.fg ? Math.round(a.fps / 2) : a.fps;
   const extra = `[Settings request. Game: ${game}. Device: ${dev}. Game render resolution: ${a.res}. Target FPS: ${a.fps}. `
     + (a.fg
       ? `Frame generation: YES, so tell the user to lock the game at ${base} fps base (frame generation brings it to ${a.fps}); if the base is below 30 fps, warn it is not recommended. `
       : "Frame generation: no. ")
     + `FSR 4 mod: ${a.fsr ? "yes, the user has it enabled" : "no"}. Priority: ${PRIO[a.prio]}. `
-    + "Recommend in-game graphics settings and the FPS limit, and ALWAYS state a suggested TDP in watts. Keep it short.]";
-  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, proton: true }, true);
+    + (shot
+      ? "The attached screenshot is the game's settings screen: read the options and current values you can see and recommend a value for EACH visible option; "
+        + "if an option you would change is not visible, say it may be on another page of the menu. "
+      : "")
+    + "Recommend in-game graphics settings and the FPS limit, and ALWAYS state a suggested TDP in watts for the current power state in the Device line "
+    + "(if plugged in, the device may allow a higher TDP: also give the on-battery value). Keep it short.]";
+  const mine = auto ? state.thumb : "";
+  await submit({ question: line, audio: 0, shot, thumb: state.thumb, photo: state.photo, extra, proton: true }, true);
+  if (auto && state.shot && !state.pending && state.thumb === mine) await removeShot();
 };
 
 export const clearChat = async () => {
