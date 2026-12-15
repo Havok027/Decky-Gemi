@@ -2,7 +2,7 @@ import asyncio
 import glob
 import os
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 GPU_DIRS = "/sys/class/drm/card[0-9]/device"
 
@@ -242,11 +242,11 @@ class Metrics:
                 except OSError:
                     pass
 
-    def _mango(self, since: float, window: float) -> str:
-        """FPS e 1% low do log mais recente do MangoHud (só existe se o log estiver ligado)."""
+    def _mango_data(self, since: float, window: float) -> Optional[Tuple[List[float], List[float]]]:
+        """(FPS, frametime em ms) por quadro, em ordem, do log mais recente do MangoHud; None sem log."""
         files = [f for f in self._logs() if os.path.getmtime(f) >= since - 2]
         if not files:
-            return ""
+            return None
         path = max(files, key=os.path.getmtime)
         try:
             with open(path, "rb") as fh:
@@ -260,18 +260,92 @@ class Metrics:
             rows = [r.split(",") for r in tail if r and not r.startswith("fps,") and r.count(",") >= len(cols) - 1 and r.split(",")[iel].replace(".", "", 1).isdigit()]
             end = float(rows[-1][iel])
             rows = [r for r in rows if end - float(r[iel]) <= window * 1e9]
-            fts = sorted(float(r[ift]) for r in rows)
-            fps = [float(r[ife]) for r in rows]
-            if len(fts) < 10:
-                return ""
-            low = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.99))]
-            low01 = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.999))]
-            third = max(1, len(fps) // 3)
-            return (f"FPS (MangoHud log): avg {sum(fps) / len(fps):.0f}, 1% low {low:.0f}, 0.1% low {low01:.0f}, "
-                    f"min {min(fps):.0f}, max {max(fps):.0f}; first third avg {sum(fps[:third]) / third:.0f} -> last third "
-                    f"{sum(fps[-third:]) / third:.0f} ({len(fps)} frames)")
+            if len(rows) < 10:
+                return None
+            return [float(r[ife]) for r in rows], [float(r[ift]) for r in rows]
         except Exception:
+            return None
+
+    @staticmethod
+    def _fps_text(data: Optional[Tuple[List[float], List[float]]]) -> str:
+        if not data:
             return ""
+        fps, ft = data
+        fts = sorted(ft)
+        low = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.99))]
+        low01 = 1000 / fts[min(len(fts) - 1, int(len(fts) * 0.999))]
+        third = max(1, len(fps) // 3)
+        return (f"FPS (MangoHud log): avg {sum(fps) / len(fps):.0f}, 1% low {low:.0f}, 0.1% low {low01:.0f}, "
+                f"min {min(fps):.0f}, max {max(fps):.0f}; first third avg {sum(fps[:third]) / third:.0f} -> last third "
+                f"{sum(fps[-third:]) / third:.0f} ({len(fps)} frames)")
+
+    def _mango(self, since: float, window: float) -> str:
+        """FPS e 1% low do log mais recente do MangoHud (só existe se o log estiver ligado)."""
+        return self._fps_text(self._mango_data(since, window))
+
+    def _power_cap(self) -> float:
+        for h in self._hw.get("amdgpu", []):
+            cap = _num(h + "/power1_cap")
+            if cap:
+                return cap / 1e6
+        return 0.0
+
+    def findings(self, series: Dict[str, List[float]], data: Optional[Tuple[List[float], List[float]]], target: int = 0) -> List[str]:
+        """Achados objetivos (calor, FPS abaixo da meta, engasgos, saturação, limite de energia, memória). A IA só interpreta."""
+        def avg(v: List[float]) -> float:
+            return sum(v) / len(v) if v else 0.0
+
+        def pct(v: List[float], pred: Callable[[float], bool]) -> float:
+            return 100 * sum(1 for x in v if pred(x)) / len(v) if v else 0.0
+
+        problems: List[str] = []
+        info: List[str] = []
+        hot = False
+        for name in ("CPU temp C", "GPU temp C"):
+            v = series.get(name)
+            if v and pct(v, lambda x: x >= 90) >= 10:
+                hot = True
+                problems.append(f"{name}: 90 C or more in {pct(v, lambda x: x >= 90):.0f}% of the measurement (max {max(v):.0f})")
+        fps, ft = data if data else ([], [])
+        if fps:
+            third = max(1, len(fps) // 3)
+            first, last, mean = avg(fps[:third]), avg(fps[-third:]), avg(fps)
+            if target:
+                below = pct(fps, lambda x: x < target * 0.9)
+                if below >= 20:
+                    problems.append(f"FPS below 90% of the {target} fps target in {below:.0f}% of frames (avg {mean:.0f})")
+                else:
+                    info.append(f"Target {target} fps met (avg {mean:.0f}, below 90% of target in {below:.0f}% of frames)")
+            if hot and first > 0 and last < first * 0.9:
+                problems.append(f"FPS fell from {first:.0f} to {last:.0f} while hot: likely thermal throttling")
+            median = sorted(ft)[len(ft) // 2]
+            spikes = sum(1 for x in ft if x > 2 * median and x > 25)
+            if len(ft) and spikes / len(ft) >= 0.01:
+                problems.append(f"Stutter: {spikes} frametime spikes (over 2x the median, {100 * spikes / len(ft):.1f}% of frames)")
+            s = sorted(fps)
+            p5, p95 = s[int(len(s) * 0.05)], s[min(len(s) - 1, int(len(s) * 0.95))]
+            if mean > 0 and (p95 - p5) / mean > 0.5:
+                problems.append(f"FPS varies a lot: 5th percentile {p5:.0f}, avg {mean:.0f}, 95th percentile {p95:.0f}")
+        gpu, core = series.get("GPU load %"), series.get("Busiest CPU core %")
+        if gpu and avg(gpu) >= 95:
+            problems.append(f"GPU saturated (avg load {avg(gpu):.0f}%)")
+        if core and avg(core) >= 90 and (not gpu or avg(gpu) < 90):
+            problems.append(f"CPU-bound pattern: busiest core avg {avg(core):.0f}% while GPU load is {avg(gpu):.0f}%" if gpu else f"Busiest CPU core avg {avg(core):.0f}%")
+        power, cap = series.get("Chip power W"), self._power_cap()
+        if power and cap and avg(power) >= cap * 0.95:
+            problems.append(f"Chip power avg {avg(power):.1f} W at the {cap:.0f} W limit: power limit reached")
+        total = 0.0
+        for line in _read("/proc/meminfo").splitlines():
+            if line.startswith("MemTotal"):
+                total = int(line.split()[1]) / 1048576
+        ram, swap = series.get("RAM used GB"), series.get("Swap used GB")
+        if ram and total and avg(ram) / total >= 0.9:
+            problems.append(f"RAM nearly full: avg {avg(ram):.1f} of {total:.0f} GB")
+        if swap and max(swap) >= 0.5:
+            problems.append(f"Swap in use (up to {max(swap):.1f} GB)")
+        if not problems:
+            problems.append("No bottleneck found: temperatures, load and FPS were stable" + ("" if fps else " (FPS not measured)"))
+        return ["Findings computed by the plugin (trust these; do not invent other bottlenecks):"] + [f"- {x}" for x in problems + info]
 
     def runtime_info(self, appid: str) -> str:
         """Proton em uso pelo jogo aberto, flags de lançamento e versões instaladas."""
@@ -331,7 +405,7 @@ class Metrics:
                 return f"{max(a, b)}x{min(a, b)}"
         return ""
 
-    async def sample(self, seconds: int, cancelled: Callable[[], bool]) -> Optional[str]:
+    async def sample(self, seconds: int, cancelled: Callable[[], bool], target: int = 0) -> Optional[str]:
         """Texto com média/mín/máx de cada métrica, ou None se for cancelado."""
         await asyncio.to_thread(self._discover)
         await asyncio.to_thread(self.prune_logs)
@@ -352,7 +426,8 @@ class Metrics:
         status = _read(self._bat + "/status") if self._bat else ""
         if status:
             lines.append(f"Battery status: {status}")
-        mango = await asyncio.to_thread(self._mango, start, seconds)
-        lines.append(mango or "FPS: not measured")
+        data = await asyncio.to_thread(self._mango_data, start, seconds)
+        lines.append(self._fps_text(data) or "FPS: not measured")
+        lines += self.findings(series, data, target)
         await asyncio.to_thread(self.reset_logs)  # o log já foi lido: esvazia, e a próxima análise parte do zero
         return "\n".join(lines)

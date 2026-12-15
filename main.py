@@ -33,11 +33,15 @@ def optional(module: str, name: str) -> Any:
         return None
 
 PROTON_TAIL = ("Also recommend the best Proton version for this game (installed or one to install), given the detected one "
-               "and its launch flags, and say it comes from your general knowledge, not live ProtonDB data.")
+               "and its launch flags. If a ProtonDB summary is given below, use it for the Proton and launch-option verdict and say it is "
+               "community data; otherwise say your Proton advice comes from general knowledge, not live ProtonDB data.")
 LANGS = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
-PERF_TAIL = ("Use the trend values (first vs last third of the measurement) to spot thermal throttling or drops over time. Diagnose the main bottleneck (CPU-bound, GPU-bound, thermal or power limit, memory, or an FPS limiter) from the numbers, "
-             "compare the measured FPS with the target FPS, assess whether the chosen upscaler (FSR, FSR 4 mod) and frame generation help or hurt "
-             "given the numbers, and suggest concrete changes (render resolution, upscaler, frame generation on/off, graphics settings, FPS limit). "
+PERF_TAIL = ("Answer in four short parts, in plain text. 1) Bottleneck: use the plugin's Findings; if they say no bottleneck was found, say so and do not invent one. "
+             "2) Adjustments, ordered by expected effect, each with the reason and the expected result: FPS swings or stutter without heat or load -> cap the FPS at the target or lower "
+             "and check the shader cache; hot with FPS falling -> lower TDP or GPU clock, or lower render resolution and upscaling; GPU saturated and below target -> lower render "
+             "resolution, use or adjust FSR, lower heavy graphics settings; CPU-bound -> lower object density, shadows and view distance, try another Proton; power limit reached with low clocks -> "
+             "raise TDP only if battery and temperature allow; RAM nearly full -> lower texture quality. Also judge the chosen upscaler (FSR, FSR 4 mod) and frame generation against the numbers. "
+             "3) ProtonDB: Proton and launch options, as community reports. 4) How to verify: apply one change at a time and analyze again. "
              "ALWAYS state a suggested TDP in watts, inside this device's real TDP range. If a metric is missing, say so. Keep it short.")
 DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica fora da fila (zera ao reiniciar)
 SYSTEM = ("You are a concise research assistant on a handheld gaming PC running SteamOS. The exact device is given "
@@ -122,6 +126,7 @@ class Plugin:
     _shot = optional("media", "Screenshot")
     _device = optional("device", "Device")
     _metrics = optional("metrics", "Metrics")
+    _protondb = optional("protondb", "ProtonDB")
     _dev_cache: Dict[str, str] = {}
 
     async def get_device(self) -> str:
@@ -379,14 +384,14 @@ class Plugin:
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
                   spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
-                  proton: bool = False, chat: str = "") -> Dict[str, Any]:
+                  proton: bool = False, chat: str = "", target: int = 0) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not ready(cfg):
             return {"error": "NO_KEY"}
         GEN["n"] += 1
         gen = GEN["n"]
         if metrics and self._metrics:
-            block = await self._metrics.sample(max(1, min(int(metrics), 600)), lambda: gen != GEN["n"])
+            block = await self._metrics.sample(max(1, min(int(metrics), 600)), lambda: gen != GEN["n"], int(target or 0))
             if block is None:
                 return {"error": "CANCELLED"}
             extra = f"[{extra[:2500]}\nMeasured on the device while the user played:\n{block}\n{PERF_TAIL}]"
@@ -404,7 +409,10 @@ class Plugin:
             parts.insert(0, {"text": directive})
         if proton and self._metrics:
             info = await asyncio.to_thread(self._metrics.runtime_info, appid)
-            parts.insert(0, {"text": f"[{info}\n{PROTON_TAIL}]"})
+            db = ""
+            if self._protondb and appid.isdigit() and int(appid) < 10_000_000:  # atalhos de fora da Steam têm ids enormes
+                db = await asyncio.to_thread(self._protondb.summary, appid)
+            parts.insert(0, {"text": f"[{info}\n{PROTON_TAIL}{chr(10) + db if db else ''}]"})
         parts.insert(0, {"text": await self._device_line()})
         if lang in LANGS:
             parts.insert(0, {"text": f"[Reply language: {LANGS[lang]}.]"})

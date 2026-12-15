@@ -26,6 +26,7 @@ Las fotos se tomaron en la fase Decky-Gemi, antes del cambio de nombre.
 - Cada pregunta informa a la IA del equipo real (nombre, SteamOS, pantalla y RAM), así las respuestas sirven para tu portátil y no solo para la Steam Deck.
 - **Mejores ajustes**: cuestionario por juego (resolución, FPS objetivo de 30 a 120, framegen, FSR 4 mod, prioridad) con TDP sugerido en la respuesta.
 - **Analizar rendimiento**: mide CPU, GPU, temperaturas, ventilador, consumo y batería durante el tiempo que elijas (de 20 s a 10 min), con la tendencia a lo largo de la medición, junto con los **FPS y el 1% low de MangoHud**. Indicas la meta de FPS, el escalador (ninguno, FSR o FSR 4 mod) y el framegen; la IA los compara con lo medido, señala el cuello de botella, evalúa el escalador y el framegen, y sugiere el mejor Proton.
+- El análisis calcula hallazgos objetivos (temperatura de 90 °C o más, FPS bajo la meta, tirones, GPU saturada, CPU limitando, límite de energía, RAM llena) y la IA sugiere ajustes por efecto esperado. Consulta el resumen de **ProtonDB** del juego (nivel, nota y reportes) y tiene un botón para abrir la página.
 - Estilo de respuesta (Corta, Normal o Detallada) y modo Sin spoilers.
 - **Cambio automático de modelo y de IA** cuando se agota la cuota, con aviso en el chat y opción de elegir otro modelo.
 - Botones Parar y Copiar, y una notificación cuando llega la respuesta con el menú cerrado.
@@ -74,6 +75,7 @@ Los FPS reales salen del log de MangoHud, por eso es obligatorio para analizar. 
 - [x] Un chat por juego
 - [x] Ajustes guardados por juego
 - [x] FPS y 1% low desde el log de MangoHud en el análisis de rendimiento
+- [x] Hallazgos objetivos, ajustes sugeridos y resumen de ProtonDB
 
 **Próximos pasos**
 - [ ] Proveedores compatibles con la API de OpenAI, con opciones de plan gratis por confirmar
