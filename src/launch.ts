@@ -61,9 +61,20 @@ export const mergeOptions = (cur: string, env: string): string => {
 };
 
 /** Liga o log do MangoHud nas opções de inicialização, guardando as originais para restaurar depois. */
-const wrap = (orig: string, script: string): string => {
+/** Põe o wrapper logo depois das variáveis iniciais, ANTES de outros wrappers (ex.: mako-launch, que lê o que vem depois dele). */
+export const wrap = (orig: string, script: string): string => {
   const cur = orig.trim();
-  return cur.includes("%command%") ? cur.replace("%command%", `${script} %command%`) : `${script} %command%${cur ? ` ${cur}` : ""}`;
+  if (!cur.includes("%command%")) return `${script} %command%${cur ? ` ${cur}` : ""}`;
+  const lead = cur.match(/^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)*/);
+  const at = lead ? lead[0].length : 0;
+  return `${cur.slice(0, at)}${script} ${cur.slice(at)}`;
+};
+
+/** Como ficariam as opções do jogo com o MangoHud (para copiar e colar à mão). */
+export const previewOptions = async (appid: string, env: string, script: string): Promise<string> => {
+  const cur = await readOptions(Number(appid));
+  if (cur === null) return "";
+  return script && !/mangohud/i.test(cur) ? wrap(cur, script) : mergeOptions(cur, env);
 };
 
 export const enableMango = async (appid: string, env: string, script = ""): Promise<"ok" | "fail"> => {

@@ -2,7 +2,7 @@ import { ConfirmModal, ModalRoot, Navigation, showModal } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { mangoStatus } from "./api";
 import { t } from "./i18n";
-import { enableMango, hasBackup, restartGame, restoreLaunchOptions } from "./launch";
+import { enableMango, hasBackup, previewOptions, restartGame, restoreLaunchOptions } from "./launch";
 import { loadAnswers, Row, saveAnswers } from "./Questionnaire";
 import type { Answers } from "./types";
 import { GButton, Skin } from "./ui";
@@ -80,7 +80,7 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
                 ? <GButton on wide disabled={!!pending} onClick={() => restart(false)}>🔄 {t("restartNow")}</GButton>
                 : <GButton on wide disabled={!!pending || !appid || !mango} onClick={() => restart(true)}>⚙️ {t("cfgRestart")}</GButton>}
               <GButton wide onClick={() => void start()}>✅ {t("reDone")}</GButton>
-              {!!mango && <GButton wide onClick={() => void copyText(mango.cmd)}>📋 {t("copy")}</GButton>}</>}
+              {!!mango && <GButton wide onClick={() => void previewOptions(appid, mango.env, mango.script).then((full) => copyText(full || mango.cmd))}>📋 {t("copy")}</GButton>}</>}
         {armed && <GButton wide onClick={() => void restore()}>↩ {t("restoreOpts")}</GButton>}
         {/^\d+$/.test(appid) && Number(appid) < 10_000_000 && (
           <GButton wide onClick={() => Navigation.NavigateToExternalWeb(`https://www.protondb.com/app/${appid}`)}>🔗 {t("protondb")}</GButton>
