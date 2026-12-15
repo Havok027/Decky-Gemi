@@ -1,4 +1,4 @@
-import { ConfirmModal, ModalRoot, showModal } from "@decky/ui";
+import { ConfirmModal, ModalRoot, Navigation, showModal } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { mangoStatus } from "./api";
 import { t } from "./i18n";
@@ -82,6 +82,9 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
               <GButton wide onClick={() => void start()}>✅ {t("reDone")}</GButton>
               {!!mango && <GButton wide onClick={() => void copyText(mango.cmd)}>📋 {t("copy")}</GButton>}</>}
         {armed && <GButton wide onClick={() => void restore()}>↩ {t("restoreOpts")}</GButton>}
+        {/^\d+$/.test(appid) && Number(appid) < 10_000_000 && (
+          <GButton wide onClick={() => Navigation.NavigateToExternalWeb(`https://www.protondb.com/app/${appid}`)}>🔗 {t("protondb")}</GButton>
+        )}
       </Skin>
     </ModalRoot>
   );

@@ -221,7 +221,7 @@ export const listen = async (key: number) => {
   if (!ok) notify("PLAY");
 };
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number; proton?: boolean }
+interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number; proton?: boolean; target?: number }
 
 let run = 0;
 let retry: { out: Outgoing; keepDraft: boolean } | null = null;
@@ -246,7 +246,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), runningAppId(), !!out.proton, activeChat);
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), runningAppId(), !!out.proton, activeChat, out.target ?? 0);
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.ai) setAiName(r.ai);
@@ -351,7 +351,7 @@ export const analyzePerformance = async (sym: string, a: Answers, secs = 60) => 
     + `priority ${PRIO[a.prio]}. ${a.fg ? "With frame generation on, the measured FPS may include generated frames. " : ""}`
     + `The measurement lasted ${secs} s of normal play. Compare the measured FPS with the target.`;
   notify("collecting", undefined, { time: fmtTime(secs) });
-  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: secs, proton: true }, true);
+  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: secs, proton: true, target: a.fps }, true);
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
