@@ -2,7 +2,7 @@
 
 [Português](README.md) · [English](README.en.md) · [Español](README.es.md)
 
-AI assistant for games on SteamOS, built for Decky Loader. It works with Gemini today; the plan is to support other models (see the roadmap).
+AI assistant for games on SteamOS, built for Decky Loader. It works with Gemini, OpenRouter and Groq, switching between them automatically.
 
 > Decky-Sage used to be Decky-Gemi. On first run it copies the key, settings and history from the old folder.
 
@@ -20,12 +20,14 @@ The photos were taken during the Decky-Gemi phase, before the rename.
 ## Features
 
 - Chat in the quick access menu and in full screen, with the running game shown at the top.
+- **One chat per game**: opening a game opens its own chat, and coming back continues where you left off until you tap Clear. With no game open, the general chat is used. The AI receives only a short summary of the latest messages, to spend less quota.
 - Questions by text, by **audio** (recorded through PipeWire/PulseAudio) and with a **screenshot** attached, which is deleted from the device after sending.
-- Game shortcuts that take the screenshot for you: What is this on screen?, Where do I go now?, How do I beat this?, What is my next objective?
-- **Best settings**: questionnaire (resolution, target FPS from 30 to 120, frame generation, FSR 4 mod, priority) with a suggested TDP in the answer.
-- **Analyze performance**: measures CPU, GPU, temperatures, fan, power and battery for 20 s, and detects the Proton in use; Gemini points out the bottleneck and suggests the best Proton.
+- Game shortcuts that take the screenshot for you: What is this on screen, and what does it do?, How does this work?, Where do I go now?, How do I beat this?, What is my next objective?
+- Every question tells the AI your real device (name, SteamOS, screen and RAM), so answers fit your handheld, not just the Steam Deck.
+- **Best settings**: per-game questionnaire (resolution, target FPS from 30 to 120, frame generation, FSR 4 mod, priority) with a suggested TDP in the answer.
+- **Analyze performance**: measures CPU, GPU, temperatures, fan, power and battery for 20 s, together with the **FPS and 1% low from MangoHud**. You set the target FPS, the upscaler (none, FSR or FSR 4 mod) and frame generation; the AI compares them with the measurements, points out the bottleneck, judges the upscaler and frame generation, and suggests the best Proton.
 - Answer style (Short, Normal or Detailed) and a No spoilers mode.
-- **Automatic model switch** when the quota runs out, with a notice in the chat and the option to pick another model.
+- **Automatic model and AI switch** when the quota runs out, with a notice in the chat and the option to pick another model.
 - Stop and Copy buttons, plus a notification when the answer arrives with the menu closed.
 - Languages: Portuguese, English and Spanish (automatic from Steam or chosen in Settings).
 
@@ -49,6 +51,15 @@ On the free tier Google may use your questions to improve its products, and each
 
 Use **+** in Settings to add OpenRouter and Groq (typed key or `.ini` with `OPENROUTER_API_KEY` / `GROQ_API_KEY`). On quota, errors or slowness the plugin moves to the next one, following **Fallback order**. Audio and Google Search are Gemini only; Groq is text only. On free tiers, questions and screenshots may be logged or used by the models.
 
+## MangoHud in the performance analysis
+
+Real FPS comes from the MangoHud log, so it is required for the analysis. If it is not active in the running game, the plugin warns you before starting and offers **Set up and restart game**:
+
+- The game has to close and open again. The plugin asks whether you saved before restarting.
+- MangoHud is merged into the launch options the game already has, without deleting anything. If you prefer, use the **Copy** button and paste the command by hand.
+- After each analysis the log is emptied, so you can change a setting and analyze again without restarting.
+- When the game is closed or restarted, the original options come back and the log is deleted.
+
 ## Roadmap
 
 **Delivered**
@@ -57,19 +68,20 @@ Use **+** in Settings to add OpenRouter and Groq (typed key or `.ini` with `OPEN
 - [x] Automatic model switch and answer style
 - [x] Portuguese, English and Spanish
 - [x] Renamed to Decky-Sage, with data migration
+- [x] Multi-provider structure, keeping Gemini as the default
+- [x] OpenRouter and Groq with automatic fallback
+- [x] Automatic switching between providers when the quota runs out
+- [x] One chat per game
+- [x] Settings saved per game
+- [x] FPS and 1% low from the MangoHud log in the performance analysis
 
 **Next**
-- [ ] Multi-provider structure, keeping Gemini as the default
-- [x] OpenRouter and Groq with automatic fallback
 - [ ] OpenAI-compatible providers, with free-tier options still to be confirmed
 - [ ] Audio transcription for providers without audio input
-- [ ] Automatic switching between providers when the quota runs out
 - [ ] Publishing in the Decky store
 
 **Ideas**
-- [ ] Settings profiles saved per game
 - [ ] Different shortcuts by game genre
-- [ ] More metrics in the performance analysis, such as FPS and 1% low from the MangoHud log
 - [ ] Export the chat history
 
 ## Credits
