@@ -181,7 +181,7 @@ class Plugin:
                 "search": cfg.get("search", False), "model": providers.model_of(cfg, prov), "style": cfg.get("style", "normal"),
                 "models": [{"id": m, "group": g} for m, g in prov.module.options()], "autoswitch": auto,
                 "provider": prov.id, "audio_ok": "google" in usable if auto else prov.audio,
-                "providers": [{"id": p, "name": providers.PROVIDERS[p].name, "installed": p in have, "enabled": p not in off,
+                "providers": [{**providers.public(providers.PROVIDERS[p]), "installed": p in have, "enabled": p not in off,
                                "has_key": bool(providers.settings(dict(cfg), providers.PROVIDERS[p]).get("key"))} for p in listed],
                 "history": self._load(self._hist(), [])}
 
@@ -268,8 +268,8 @@ class Plugin:
             done = True
         return done
 
-    async def set_key(self, key: str) -> bool:
-        return self._store(key.strip())
+    async def set_key(self, key: str, pid: str = "") -> bool:
+        return self._store(key.strip(), pid)
 
     async def set_model(self, model: str) -> None:
         cfg = self._load(self._cfg(), {})
@@ -286,11 +286,12 @@ class Plugin:
     def _valid(self, key: str) -> bool:
         return len(key) >= 20 and key.isascii() and not any(c.isspace() for c in key)
 
-    def _store(self, key: str) -> bool:
+    def _store(self, key: str, pid: str = "") -> bool:
         if not self._valid(key):
             return False
         cfg = self._load(self._cfg(), {})
-        providers.settings(cfg, providers.current(cfg))["key"] = key
+        prov = providers.PROVIDERS[pid] if pid in providers.installed(cfg) else providers.current(cfg)
+        providers.settings(cfg, prov)["key"] = key
         self._save(self._cfg(), cfg)
         return True
 
@@ -377,7 +378,7 @@ class Plugin:
                 continue
             limit = min(IMAGE_TIMEOUT if image else TEXT_TIMEOUT, left)
             key = providers.settings(cfg, prov)["key"]
-            use_search = search and prov.id == providers.DEFAULT
+            use_search = search and prov.search
 
             async def attempt(with_search: bool) -> Dict[str, Any]:
                 task = asyncio.to_thread(prov.module.call, key, model, contents, with_search, tokens, SYSTEM, limit)
@@ -430,7 +431,7 @@ class Plugin:
                 who = ", ".join(dict.fromkeys(p.name for p, _ in queue))
                 result.update(error="AUDIOQUOTA" if clip else "EXHAUSTED", who=who)
             return result
-        nosearch = search and prov.id != providers.DEFAULT
+        nosearch = search and not prov.search
         switched = None
         if (prov.id, model) != (first_prov.id, first) or nosearch:
             switched = {"from": first, "to": model, "provider": prov.name, "nosearch": nosearch}

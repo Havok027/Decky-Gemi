@@ -7,21 +7,51 @@ import openrouter
 
 
 class Provider(NamedTuple):
+    """Tudo o que a interface precisa saber de uma IA. Para adicionar outra: um módulo e uma entrada abaixo."""
     id: str
     name: str
+    tab: str
     module: Any
     ini_key: str
     ini_model: str
-    vision: bool
-    audio: bool
+    key_url: str
+    desc: Dict[str, str]
+    help: Dict[str, str]
+    vision: bool = False
+    audio: bool = False
+    search: bool = False   # busca na web própria
+    privacy: bool = True   # mostra o aviso de dados do plano grátis
+
+
+def steps(site: str, action: str) -> Dict[str, str]:
+    """Passo a passo padrão para criar a chave."""
+    return {
+        "pt": f"Como obter a chave:\n1. Toque em Obter chave e entre no {site}.\n2. Toque em {action}.\n3. Copie a chave.\n4. Volte aqui e cole no campo abaixo.",
+        "en": f"How to get a key:\n1. Tap Get key and sign in to {site}.\n2. Tap {action}.\n3. Copy the key.\n4. Come back and paste it below.",
+        "es": f"Cómo obtener la clave:\n1. Toca Obtener clave e inicia sesión en {site}.\n2. Toca {action}.\n3. Copia la clave.\n4. Vuelve aquí y pégala abajo.",
+    }
 
 
 DEFAULT = "google"  # sempre instalado
 PROVIDERS: Dict[str, Provider] = {p.id: p for p in (
-    Provider("google", "Gemini", gemini, "GEMINI_API_KEY", "GEMINI_MODEL", True, True),
-    Provider("openrouter", "OpenRouter", openrouter, "OPENROUTER_API_KEY", "OPENROUTER_MODEL", True, False),
-    Provider("groq", "Groq", groq, "GROQ_API_KEY", "GROQ_MODEL", False, False),
+    Provider("google", "Gemini", "Google", gemini, "GEMINI_API_KEY", "GEMINI_MODEL",
+             "https://aistudio.google.com/apikey",
+             {"pt": "Texto, print e áudio.", "en": "Text, screenshots and audio.", "es": "Texto, capturas y audio."},
+             steps("Google AI Studio", "Create API key"), vision=True, audio=True, search=True),
+    Provider("openrouter", "OpenRouter", "OpenRouter", openrouter, "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
+             "https://openrouter.ai/settings/keys",
+             {"pt": "Texto e print, só modelos grátis.", "en": "Text and screenshots, free models only.", "es": "Texto y capturas, solo modelos gratis."},
+             steps("OpenRouter", "Create Key"), vision=True),
+    Provider("groq", "Groq", "Groq", groq, "GROQ_API_KEY", "GROQ_MODEL",
+             "https://console.groq.com/keys",
+             {"pt": "Somente texto, resposta muito rápida.", "en": "Text only, very fast replies.", "es": "Solo texto, respuesta muy rápida."},
+             steps("Groq Console", "Create API Key")),
 )}
+
+
+def public(prov: Provider) -> Dict[str, Any]:
+    """Dados da IA enviados à interface."""
+    return {k: getattr(prov, k) for k in ("id", "name", "tab", "key_url", "desc", "help", "search", "privacy")}
 
 
 def installed(cfg: Dict[str, Any]) -> List[str]:
