@@ -223,6 +223,13 @@ class Plugin:
     async def mango_status(self) -> Dict[str, Any]:
         return await asyncio.to_thread(self._metrics.mango_status) if self._metrics else {"found": False, "cmd": ""}
 
+    async def mango_active(self) -> bool:
+        return await asyncio.to_thread(self._metrics.active) if self._metrics else False
+
+    async def mango_clean(self) -> None:
+        if self._metrics:
+            await asyncio.to_thread(self._metrics.clear_logs)
+
     async def get_state(self, chat: str = "") -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         prov = providers.current(cfg)

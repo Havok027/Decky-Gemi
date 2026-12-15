@@ -175,6 +175,17 @@ class Metrics:
     def folder(self) -> str:
         return os.path.join(self.home, "MangoHud") if self.home else "/tmp/MangoHud"
 
+    def active(self) -> bool:
+        return self._launched(self.folder())
+
+    def clear_logs(self) -> None:
+        """Apaga todos os logs da nossa pasta."""
+        for f in glob.glob(os.path.join(self.folder(), "*.csv")):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+
     def prune_logs(self) -> None:
         """Apaga os logs antigos da nossa pasta e mantém só o mais recente (o do jogo aberto), para não haver ruído."""
         files = glob.glob(os.path.join(self.folder(), "*.csv"))
@@ -293,4 +304,5 @@ class Metrics:
             lines.append(f"Battery status: {status}")
         mango = await asyncio.to_thread(self._mango, start, seconds)
         lines.append(mango or "FPS: not measured")
+        await asyncio.to_thread(self.clear_logs)  # o log já foi lido: não deixa ruído para a próxima análise
         return "\n".join(lines)
