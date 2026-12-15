@@ -15,13 +15,13 @@ const byGame = (): Record<string, Answers> => {
 /** Respostas salvas para ESTE jogo; null se o usuário nunca configurou (não se presume FSR, framegen etc.). */
 export const savedAnswers = (appid: string): Answers | null => {
   const found = byGame()[appid];
-  return found ? { ...DEFAULT_ANSWERS, ...found } : null;
+  return found ? { ...DEFAULT_ANSWERS, ...found, up: found.up ?? (found.fsr ? "fsr4" : "none") } : null;
 };
 
 /** Respostas deste jogo ou, na primeira vez, o padrão. */
 export const loadAnswers = (appid = ""): Answers => savedAnswers(appid) ?? DEFAULT_ANSWERS;
 
-const saveAnswers = (a: Answers, appid: string) => {
+export const saveAnswers = (a: Answers, appid: string) => {
   try { localStorage.setItem(BY_GAME, JSON.stringify({ ...byGame(), [appid]: a })); } catch { /* sem armazenamento */ }
 };
 
@@ -53,7 +53,7 @@ function QuestionnaireModal({ game, device, closeModal }: { game: string; device
         <Row label={t("rFps")} value={a.fps} onPick={(fps) => setA({ ...a, fps })}
           options={[[30, "30"], [40, "40"], [60, "60"], [120, "120"]]} />
         <Row label={t("rFg")} value={a.fg} onPick={(fg) => setA({ ...a, fg })} options={yesNo} />
-        <Row label={t("rFsr")} value={a.fsr} onPick={(fsr) => setA({ ...a, fsr })} options={yesNo} />
+        <Row label={t("rFsr")} value={a.fsr} onPick={(fsr) => setA({ ...a, fsr, up: fsr ? "fsr4" : "none" })} options={yesNo} />
         <Row label={t("rPrio")} value={a.prio} onPick={(prio) => setA({ ...a, prio })}
           options={[["bat", t("p_bat")], ["bal", t("p_bal")], ["perf", t("p_perf")]]} />
         <div className="px-qz-row">

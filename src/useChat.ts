@@ -335,20 +335,20 @@ const SYMPTOM: Record<string, string> = {
   "1": "stuttering", "2": "low FPS", "3": "overheating", "4": "battery drain", "5": "no specific problem, just optimize",
 };
 
-/** Mede o aparelho por 20 s (no backend) e manda à IA para apontar gargalos. */
-export const analyzePerformance = async (sym: string, seen: number, a: Answers | null) => {
+const UP = { none: "none", fsr: "FSR", fsr4: "FSR 4 mod" };
+
+/** Mede o aparelho por 20 s (no backend, com o FPS do MangoHud) e manda à IA para apontar gargalos. */
+export const analyzePerformance = async (sym: string, a: Answers) => {
   if (state.pending || state.shooting || state.recording) return;
   const dev = await deviceName();
   const game = state.game;
-  const setup = a ? ` · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}` : "";
-  const line = `📊 ${t("perfAsk", { game, device: dev })} · ${t(`sym${sym}`)}${seen ? ` · ${seen} fps` : ""}${setup}`;
-  const base = a ? (a.fg ? Math.round(a.fps / 2) : a.fps) : 0;
-  const config = a
-    ? `Setup: render resolution ${a.res}, target FPS ${a.fps}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
-      + `${a.fsr ? "FSR 4 mod yes, " : ""}priority ${PRIO[a.prio]}. `
-    : "The user did not configure this game's setup: do NOT assume frame generation, FSR/upscaler mods or any target FPS. ";
-  const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. ${config}`
-    + `FPS the user sees: ${seen || "unknown"}.`;
+  const up = a.up === "none" ? "" : ` · ${UP[a.up]}`;
+  const line = `📊 ${t("perfAsk", { game, device: dev })} · ${t(`sym${sym}`)} · 🎯 ${a.fps} fps · ${a.res}${up}${a.fg ? ` · ${t("fg")}` : ""}`;
+  const base = a.fg ? Math.round(a.fps / 2) : a.fps;
+  const extra = `Performance analysis request. Game: ${game}. Device: ${dev}. Reported problem: ${SYMPTOM[sym]}. `
+    + `Setup: render resolution ${a.res}, TARGET FPS ${a.fps}, upscaler ${UP[a.up]}, frame generation ${a.fg ? `yes (base ${base} fps)` : "no"}, `
+    + `priority ${PRIO[a.prio]}. ${a.fg ? "With frame generation on, the measured FPS may include generated frames. " : ""}`
+    + "Compare the measured FPS with the target.";
   notify("collecting");
   await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: 20, proton: true }, true);
 };
