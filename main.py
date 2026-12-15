@@ -45,6 +45,26 @@ SYSTEM = ("You are a concise research assistant on a handheld gaming PC running 
 MAX_CHATS = 30  # chats por jogo guardados; os mais antigos saem primeiro
 
 
+def compact_history(history: List[Dict[str, Any]], budget: int = 3500) -> str:
+    """Resumo único do chat do jogo para a API: poucas linhas curtas e só o último contexto de medições. O chat
+    continua inteiro na tela; só o que vai para a IA é enxuto (menos tokens por pergunta)."""
+    msgs = [m for m in history if m.get("role") != "system" and m.get("text")][-8:]
+    ctx = next((m["ctx"] for m in reversed(msgs) if m.get("ctx")), "")
+    lines: List[str] = []
+    used = 0
+    for m in reversed(msgs):
+        text = " ".join(str(m["text"]).split())
+        line = f"Assistant: {text[:500]}" if m["role"] == "model" else f"User: {text[:300]}"
+        if used + len(line) > budget:
+            break
+        lines.append(line)
+        used += len(line)
+    if not lines:
+        return ""
+    out = "[Earlier messages of this game chat, oldest first. Context only; do not repeat them.]\n" + "\n".join(reversed(lines))
+    return out + (f"\n[Data sent with the last request that had it: {ctx[:1200]}]" if ctx else "")
+
+
 def parse_ini(text: str) -> Dict[str, str]:
     out: Dict[str, str] = {}
     for line in text.splitlines():
@@ -364,10 +384,7 @@ class Plugin:
             extra = f"[{extra[:2500]}\nMeasured on the device while the user played:\n{block}\n{PERF_TAIL}]"
         chats = self._chats()
         history = chats.get(chat, [])
-        # o contexto enviado (medições, configurações) fica no histórico, para as perguntas seguintes
-        contents = [{"role": "model" if m["role"] == "model" else "user",
-                     "parts": [{"text": m["text"] + (f"\n{m['ctx']}" if m.get("ctx") else "")}]}
-                    for m in [x for x in history if x["role"] != "system"][-10:]]
+        contents: List[Dict[str, Any]] = []  # o histórico vai resumido dentro da própria pergunta
         clip = self._recorder.wav() if audio and self._recorder and self._recorder.pcm else b""
         parts = [{"text": question or "Answer what is asked in the attached audio."}]
         if clip:
@@ -395,6 +412,9 @@ class Plugin:
                 parts.append({"inlineData": {"mimeType": "image/jpeg" if jpeg else "image/png", "data": data}})
             else:
                 image = None
+        summary = compact_history(history)
+        if summary:
+            parts.insert(0, {"text": summary})
         contents.append({"role": "user", "parts": parts})
         queue = await asyncio.to_thread(chain, cfg, bool(clip), bool(image))
         if not queue:

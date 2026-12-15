@@ -151,10 +151,26 @@ class Metrics:
         folder = self.folder()
         try:
             os.makedirs(folder, exist_ok=True)  # o MangoHud não cria a pasta sozinho
+            st = os.stat(self.home) if self.home else None
+            if st:  # o Decky roda como root: a pasta precisa ser do usuário, senão o jogo não consegue gravar o log
+                os.chown(folder, st.st_uid, st.st_gid)
         except OSError:
             pass
-        env = f"MANGOHUD_CONFIG=output_folder={folder},autostart_log=1,no_display"
-        return {"found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": f"{env} mangohud %command%", "env": env}
+        env = f"MANGOHUD_CONFIG=output_folder={folder},autostart_log=1"
+        return {"found": bool(files), "path": max(files, key=os.path.getmtime) if files else "", "cmd": f"{env} mangohud %command%",
+                "env": env, "folder": folder, "launched": self._launched(folder)}
+
+    def _launched(self, folder: str) -> bool:
+        """Algum processo foi aberto com o nosso MANGOHUD_CONFIG? (o jogo foi reiniciado com o comando)"""
+        mark = f"output_folder={folder}".encode()
+        for d in glob.glob("/proc/[0-9]*"):
+            try:
+                with open(d + "/environ", "rb") as fh:
+                    if any(i.startswith(b"MANGOHUD_CONFIG=") and mark in i for i in fh.read().split(b"\0")):
+                        return True
+            except OSError:
+                continue
+        return False
 
     def folder(self) -> str:
         return os.path.join(self.home, "MangoHud") if self.home else "/tmp/MangoHud"
