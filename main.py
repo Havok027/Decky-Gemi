@@ -42,7 +42,9 @@ PERF_TAIL = ("Answer in four short parts, in plain text. 1) Bottleneck: use the 
              "resolution, use or adjust FSR, lower heavy graphics settings; CPU-bound -> lower object density, shadows and view distance, try another Proton; power limit reached with low clocks -> "
              "raise TDP only if battery and temperature allow; RAM nearly full -> lower texture quality. Also judge the chosen upscaler (FSR, FSR 4 mod) and frame generation against the numbers. "
              "3) ProtonDB: Proton and launch options, as community reports. 4) How to verify: apply one change at a time and analyze again. "
-             "ALWAYS state a suggested TDP in watts, inside this device's real TDP range. If a metric is missing, say so. Keep it short.")
+             "ALWAYS state a suggested TDP in watts, inside this device's real TDP range, for the current power state in the Device line; "
+             "if it is plugged in, the device may allow a higher TDP, so also give the on-battery value (or the plugged-in one when on battery), as a value to test. "
+             "If a metric is missing, say so. Keep it short.")
 DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica fora da fila (zera ao reiniciar)
 SYSTEM = ("You are a concise research assistant on a handheld gaming PC running SteamOS. The exact device is given "
           "in the [Device: ...] line of each message; never assume it is a Steam Deck unless that line says so. "
@@ -224,7 +226,9 @@ class Plugin:
                 return "; ".join(b for b in bits if b)
             self._dev_cache["line"] = await asyncio.to_thread(build)
         info = self._dev_cache["line"]
-        return f"[Device: {info or 'unknown handheld PC'}. Use only this device's real specs (screen, TDP range, battery); do not assume it is a Steam Deck.]"
+        power = await asyncio.to_thread(self._device.power) if self._device else ""  # muda a toda hora: não fica em cache
+        return (f"[Device: {info or 'unknown handheld PC'}{f'; power: {power}' if power else ''}. Use only this device's real specs "
+                "(screen, TDP range, battery); do not assume it is a Steam Deck. The TDP a device allows can be higher when plugged in.]")
 
     async def mango_status(self) -> Dict[str, Any]:
         return await asyncio.to_thread(self._metrics.mango_status) if self._metrics else {"found": False, "cmd": ""}
