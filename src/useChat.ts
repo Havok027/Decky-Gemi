@@ -58,9 +58,10 @@ export const toggleGame = () => { update({ useGame: !state.useGame }); syncChat(
 export const loadChat = async () => {
   const key = chatKey();
   const saved = await getState(key);
-  if (!state.pending) activeChat = key;
+  const fresh = !state.pending && key === chatKey(); // jogo trocado durante a leitura: o próximo ciclo recarrega
+  if (fresh) activeChat = key;
   setAiName(saved.providers.find((p) => p.id === saved.provider)?.name ?? "Gemini");
-  update({ audioOk: saved.audio_ok, models: saved.models, autoswitch: saved.autoswitch, ...(state.pending ? {} : { messages: saved.history }) });
+  update({ audioOk: saved.audio_ok, models: saved.models, autoswitch: saved.autoswitch, ...(fresh ? { messages: saved.history } : {}) });
   return saved;
 };
 

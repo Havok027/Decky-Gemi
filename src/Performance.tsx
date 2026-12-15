@@ -7,7 +7,7 @@ import { loadAnswers, Row } from "./Questionnaire";
 import { GButton, Skin } from "./ui";
 import { analyzePerformance, copyText, deviceName, notify, runningAppId, runningGame, useChat } from "./useChat";
 
-type Mango = { found: boolean; path: string; cmd: string; env: string };
+type Mango = { found: boolean; path: string; cmd: string; env: string; folder: string; launched: boolean };
 
 function PerformanceModal({ game, device, closeModal }: { game: string; device: string; closeModal?: () => void }) {
   const [sym, setSym] = useState("5");
@@ -30,7 +30,7 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
   const recheck = async () => {
     const m = await mangoStatus().catch(() => null);
     setMango(m);
-    if (m?.found) run(); else notify("logStill");
+    if (m?.found) run(); else notify(!m ? "logStill" : m.launched ? "logWait" : "logNoEnv");
   };
   const auto = async () => {
     if (!mango) return;

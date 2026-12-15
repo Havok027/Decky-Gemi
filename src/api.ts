@@ -23,6 +23,6 @@ export const cancelAsk = callable<[], void>("cancel_ask");
 export const getDevice = callable<[], string>("get_device");
 export const setStyle = callable<[string], void>("set_style");
 export const setAutoswitch = callable<[boolean], void>("set_autoswitch");
-export const mangoStatus = callable<[], { found: boolean; path: string; cmd: string; env: string }>("mango_status");
+export const mangoStatus = callable<[], { found: boolean; path: string; cmd: string; env: string; folder: string; launched: boolean }>("mango_status");
 export const setEnabled = callable<[id: string, on: boolean], void>("set_enabled");
 export const moveProvider = callable<[id: string, delta: number], void>("move_provider");
