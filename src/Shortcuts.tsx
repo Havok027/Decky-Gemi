@@ -2,11 +2,10 @@ import { Focusable } from "@decky/ui";
 import { FaGamepad } from "react-icons/fa";
 import { t } from "./i18n";
 import { GButton } from "./ui";
+import { LOCKED, useMessages } from "./messages";
 import { openPerformance } from "./Performance";
 import { openQuestionnaire } from "./Questionnaire";
 import { quickAsk, toggleQuick, toggleSpoiler, useChat } from "./useChat";
-
-const ITEMS: Array<[string, string]> = [["💡", "1"], ["❓", "7"], ["🧭", "2"], ["⚔️", "3"], ["🎯", "4"], ["⚙️", "5"], ["📊", "6"]];
 
 /** Instrução enviada à IA junto com o print (o chat mostra só a pergunta curta). */
 const HINT: Record<string, string> = {
@@ -17,20 +16,29 @@ const HINT: Record<string, string> = {
   "4": "[Task: from the attached screenshot of the current game screen, sum up the user's next objective or quest step.]",
 };
 
+/** Para mensagens criadas ou alteradas pelo usuário. */
+const CUSTOM_HINT = "[Task: answer the user's question about the current game, using the attached screenshot if there is one.]";
+
 /** Atalhos com jogo aberto: pergunta em destaque e, abaixo, uma linha do que ela faz. */
 export default function Shortcuts({ game, disabled, onPick }: { game: string; disabled?: boolean; onPick?: () => void }) {
   const { spoiler } = useChat();
+  const list = useMessages();
+  const item = (key: string, title: string, sub: string, run: () => void) => (
+    <GButton key={key} wide disabled={disabled} onClick={() => { onPick?.(); run(); }}>
+      <span className="px-q">
+        <b className="px-q-t">{title}</b>
+        {sub && <small className="px-sub">{sub}</small>}
+      </span>
+    </GButton>
+  );
   return (
     <Focusable className="px-quick">
       <div className="px-quick-title"><FaGamepad /><span>{t("detected", { game })}</span></div>
-      {ITEMS.map(([icon, n]) => (
-        <GButton key={n} wide disabled={disabled} onClick={() => { onPick?.(); void (n === "5" ? openQuestionnaire() : n === "6" ? openPerformance() : quickAsk(t(`q${n}`), true, HINT[n])); }}>
-          <span className="px-q">
-            <b className="px-q-t">{icon} {t(`q${n}`)}</b>
-            <small className="px-sub">{t(`d${n}`)}</small>
-          </span>
-        </GButton>
-      ))}
+      {list.map((m) => {
+        const original = m.isDefault && !m.edited;
+        return item(m.id, `${m.icon} ${m.text}`, original ? t(`d${m.id}`) : "", () => void quickAsk(m.text, true, original ? HINT[m.id] : CUSTOM_HINT));
+      })}
+      {LOCKED.map(([n, icon]) => item(n, `${icon} ${t(`q${n}`)}`, t(`d${n}`), () => void (n === "5" ? openQuestionnaire() : openPerformance())))}
       <GButton on={spoiler} onClick={toggleSpoiler}>🙈 {t("spoiler")}: {t(spoiler ? "on" : "off")}</GButton>
     </Focusable>
   );

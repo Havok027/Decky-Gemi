@@ -2,6 +2,7 @@ import { FileSelectionType, openFilePicker } from "@decky/api";
 import { ConfirmModal, DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
 import ProviderBar from "./ProviderBar";
+import MessageSettings from "./MessageSettings";
 import { importKey, moveProvider, setEnabled, setKey, setAutoswitch, setHistory, setModel, setSearch, setStyle, testKey } from "./api";
 import { lang, t } from "./i18n";
 import { GButton, Skin } from "./ui";
@@ -62,6 +63,7 @@ export default function Settings() {
   const [style, setStyleName] = useState("normal");
   const [provider, setProviderId] = useState("google");
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [general, setGeneral] = useState(true);
 
   const load = () =>
     void loadChat().then((s) => {
@@ -103,90 +105,100 @@ export default function Settings() {
     <div className="px-settings">
     <PanelSection>
       <PanelSectionRow>
-        <ProviderBar providers={providers} active={provider} onChange={reload} />
+        <ProviderBar providers={providers} active={provider} general={general} onGeneral={setGeneral} onChange={reload} />
       </PanelSectionRow>
       {!hasKey && (
         <PanelSectionRow>
           <div className="px-hint">{t("keyhint")}</div>
         </PanelSectionRow>
       )}
-      {current && row(`${t("apikey")} ${current.name}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal provider={current} onSaved={saved} saved={hasKey} />))}
-      {row(t("key"), () => void pickIni())}
-      {current?.privacy && (
-        <PanelSectionRow>
-          <div className="px-hint">{t("privacy")}</div>
-        </PanelSectionRow>
-      )}
-      {row(t("test"), () => void test())}
-      {status !== null && (
-        <PanelSectionRow>
-          <div className="px-hint">{t(status || "connected")}</div>
-        </PanelSectionRow>
-      )}
-      {current?.search && row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
-      {row(`${t("autoswitch")}: ${t(auto ? "on" : "off")}`, () => { setAuto(!auto); void setAutoswitch(!auto).then(load); })}
-      <PanelSectionRow>
-        <DropdownItem
-          key={provider}
-          label={t("model")}
-          layout="below"
-          rgOptions={models.map((m) => ({ data: m.id, label: modelLabel(m.id, m.group) }))}
-          selectedOption={model}
-          onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
-        />
-      </PanelSectionRow>
-      {current && (
-        <PanelSectionRow>
-          <div style={{ width: "100%" }}>
-            <div className="px-label">{t("hist")}: {current.history_n === 0 ? t("histNone") : current.history_n}</div>
-            <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
-              <GButton label="−" disabled={current.history_n <= 0} onClick={() => void setHistory(current.id, current.history_n - 1).then(load)}>−</GButton>
-              <GButton label="+" disabled={current.history_n >= 8} onClick={() => void setHistory(current.id, current.history_n + 1).then(load)}>+</GButton>
-            </Focusable>
-          </div>
-        </PanelSectionRow>
-      )}
-      {current && provider !== "google" && row(t("aiUninstall", { name: current.name }), () => uninstall(current, reload))}
-      {providers.filter((p) => p.installed).length > 1 && (
-        <PanelSectionRow>
-          <div style={{ width: "100%" }}>
-            <div className="px-label">{t("order")}</div>
-            {providers.filter((p) => p.installed).map((p, i, all) => (
-              <Focusable key={p.id} className="px-order" {...({ "flow-children": "horizontal" } as any)}>
-                <GButton on={p.enabled} onClick={() => void setEnabled(p.id, !p.enabled).then(load)}>
-                  {p.enabled ? "✓ " : "✕ "}{i + 1}. {p.name}{p.has_key ? "" : ` (${t("nokey")})`}
-                </GButton>
-                <GButton label="▲" disabled={i === 0} onClick={() => void moveProvider(p.id, -1).then(load)}>▲</GButton>
-                <GButton label="▼" disabled={i === all.length - 1} onClick={() => void moveProvider(p.id, 1).then(load)}>▼</GButton>
+      {general ? (
+        <>
+          {row(`${t("autoswitch")}: ${t(auto ? "on" : "off")}`, () => { setAuto(!auto); void setAutoswitch(!auto).then(load); })}
+          {providers.filter((p) => p.installed).length > 1 && (
+            <PanelSectionRow>
+              <div style={{ width: "100%" }}>
+                <div className="px-label">{t("order")}</div>
+                {providers.filter((p) => p.installed).map((p, i, all) => (
+                  <Focusable key={p.id} className="px-order" {...({ "flow-children": "horizontal" } as any)}>
+                    <GButton on={p.enabled} onClick={() => void setEnabled(p.id, !p.enabled).then(load)}>
+                      {p.enabled ? "✓ " : "✕ "}{i + 1}. {p.name}{p.has_key ? "" : ` (${t("nokey")})`}
+                    </GButton>
+                    <GButton label="▲" disabled={i === 0} onClick={() => void moveProvider(p.id, -1).then(load)}>▲</GButton>
+                    <GButton label="▼" disabled={i === all.length - 1} onClick={() => void moveProvider(p.id, 1).then(load)}>▼</GButton>
+                  </Focusable>
+                ))}
+              </div>
+            </PanelSectionRow>
+          )}
+          <PanelSectionRow>
+            <div style={{ width: "100%" }}>
+              <div className="px-label">{t("language")}</div>
+              <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
+                {([["auto", t("auto")], ["pt", "Português"], ["en", "English"], ["es", "Español"]] as const).map(([v, label]) => (
+                  <GButton key={v} on={langChoice === v} onClick={() => changeLang(v)}>
+                    {langChoice === v ? "● " : ""}{label}
+                  </GButton>
+                ))}
               </Focusable>
-            ))}
-          </div>
-        </PanelSectionRow>
+            </div>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <div style={{ width: "100%" }}>
+              <div className="px-label">{t("style")}</div>
+              <Focusable className="px-btnrow g3" {...({ "flow-children": "horizontal" } as any)}>
+                {([["short", "styleShort"], ["normal", "styleNormal"], ["long", "styleLong"]] as const).map(([v, key]) => (
+                  <GButton key={v} on={style === v} onClick={() => { setStyleName(v); void setStyle(v); }}>
+                    {style === v ? "● " : ""}{t(key)}
+                  </GButton>
+                ))}
+              </Focusable>
+            </div>
+          </PanelSectionRow>
+          <PanelSectionRow>
+            <MessageSettings />
+          </PanelSectionRow>
+        </>
+      ) : (
+        <>
+          {current && row(`${t("apikey")} ${current.name}${hasKey ? `: ${MASK}` : ""}`, () => showModal(<KeyModal provider={current} onSaved={saved} saved={hasKey} />))}
+          {row(t("key"), () => void pickIni())}
+          {current?.privacy && (
+            <PanelSectionRow>
+              <div className="px-hint">{t("privacy")}</div>
+            </PanelSectionRow>
+          )}
+          {row(t("test"), () => void test())}
+          {status !== null && (
+            <PanelSectionRow>
+              <div className="px-hint">{t(status || "connected")}</div>
+            </PanelSectionRow>
+          )}
+          {current?.search && row(`${t("search")}: ${t(search ? "on" : "off")}`, () => { setSearchOn(!search); void setSearch(!search); })}
+          <PanelSectionRow>
+            <DropdownItem
+              key={provider}
+              label={t("model")}
+              layout="below"
+              rgOptions={models.map((m) => ({ data: m.id, label: modelLabel(m.id, m.group) }))}
+              selectedOption={model}
+              onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
+            />
+          </PanelSectionRow>
+          {current && (
+            <PanelSectionRow>
+              <div style={{ width: "100%" }}>
+                <div className="px-label">{t("hist")}: {current.history_n === 0 ? t("histNone") : current.history_n}</div>
+                <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
+                  <GButton label="−" disabled={current.history_n <= 0} onClick={() => void setHistory(current.id, current.history_n - 1).then(load)}>−</GButton>
+                  <GButton label="+" disabled={current.history_n >= 8} onClick={() => void setHistory(current.id, current.history_n + 1).then(load)}>+</GButton>
+                </Focusable>
+              </div>
+            </PanelSectionRow>
+          )}
+          {current && provider !== "google" && row(t("aiUninstall", { name: current.name }), () => uninstall(current, reload))}
+        </>
       )}
-      <PanelSectionRow>
-        <div style={{ width: "100%" }}>
-          <div className="px-label">{t("language")}</div>
-          <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
-            {([["auto", t("auto")], ["pt", "Português"], ["en", "English"], ["es", "Español"]] as const).map(([v, label]) => (
-              <GButton key={v} on={langChoice === v} onClick={() => changeLang(v)}>
-                {langChoice === v ? "● " : ""}{label}
-              </GButton>
-            ))}
-          </Focusable>
-        </div>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <div style={{ width: "100%" }}>
-          <div className="px-label">{t("style")}</div>
-          <Focusable className="px-btnrow g3" {...({ "flow-children": "horizontal" } as any)}>
-            {([["short", "styleShort"], ["normal", "styleNormal"], ["long", "styleLong"]] as const).map(([v, key]) => (
-              <GButton key={v} on={style === v} onClick={() => { setStyleName(v); void setStyle(v); }}>
-                {style === v ? "● " : ""}{t(key)}
-              </GButton>
-            ))}
-          </Focusable>
-        </div>
-      </PanelSectionRow>
     </PanelSection>
     </div>
   );
