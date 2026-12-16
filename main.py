@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import hashlib
 import importlib
 import json
 import os
@@ -77,7 +78,12 @@ def compact_history(history: List[Dict[str, Any]], budget: int = 3500, n: int = 
     used = 0
     for m in reversed(msgs):
         text = " ".join(str(m["text"]).split())
-        line = f"Assistant: {text[:500]}" if m["role"] == "model" else f"User: {text[:300]}"
+        if m["role"] == "model":
+            line = f"Assistant: {text[:500]}"
+        else:
+            n = len(m.get("thumbs") or ([m["thumb"]] if m.get("thumb") else []))
+            note = f" [{n} screenshot(s) were attached to this message; the images are not resent]" if n else ""
+            line = f"User: {text[:300]}{note}"
         if used + len(line) > budget:
             break
         lines.append(line)
@@ -156,6 +162,40 @@ class Plugin:
     async def shot_preview(self) -> str:
         """PNG do print atual em base64; o frontend reduz para miniatura."""
         return await asyncio.to_thread(self._shot.b64) if self._shot else ""
+
+    SHOTS_KEEP = 24  # fotos grandes guardadas em disco (as mais recentes)
+
+    def _shots_dir(self) -> str:
+        return os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "shots")
+
+    @staticmethod
+    def _shot_name(thumb: str) -> str:
+        return hashlib.sha1(thumb.encode()).hexdigest()[:20] + ".jpg"
+
+    def _keep_full(self, pairs: List[tuple]) -> None:
+        """Guarda o JPEG enviado, para abrir o print do chat em boa resolução mesmo depois de reiniciar."""
+        try:
+            folder = self._shots_dir()
+            os.makedirs(folder, exist_ok=True)
+            for thumb, data in pairs:
+                if thumb and data:
+                    with open(os.path.join(folder, self._shot_name(thumb)), "wb") as f:
+                        f.write(base64.b64decode(data))
+            files = sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.getmtime)
+            for old in files[:-self.SHOTS_KEEP]:
+                os.remove(old)
+        except Exception as err:
+            decky.logger.warning(f"Prints: não guardou a foto grande: {err}")
+
+    async def shot_full(self, thumb: str = "") -> str:
+        """JPEG em boa resolução (base64) de um print do chat; vazio se não existir mais."""
+        def read() -> str:
+            try:
+                path = os.path.join(self._shots_dir(), self._shot_name(thumb))
+                return base64.b64encode(open(path, "rb").read()).decode() if thumb and os.path.isfile(path) else ""
+            except OSError:
+                return ""
+        return await asyncio.to_thread(read)
 
     async def cancel_ask(self) -> None:
         GEN["n"] += 1
@@ -406,6 +446,7 @@ class Plugin:
     async def clear_history(self, chat: str = "") -> None:
         if self._recorder:
             self._recorder.clips.clear()
+        shutil.rmtree(self._shots_dir(), ignore_errors=True)
         chats = self._chats()
         self._save_chat(chats, chat, [])
 
@@ -467,9 +508,14 @@ class Plugin:
                     images.append(("image/png", data))
                     thumbs.append(thumb)
         image = bool(images)
-        if len(images) > 1:
-            parts.append({"text": f"[{len(images)} screenshots attached, in the order they were taken.]"})
-        parts += [{"inlineData": {"mimeType": mime, "data": data}} for mime, data in images]
+        total = len(images)
+        if total > 1:
+            parts.append({"text": f"[This message has exactly {total} screenshots, in the order they were taken. Each one is labeled \"Screenshot i of {total}\" right before it.]"})
+        for i, (mime, data) in enumerate(images, 1):
+            if total > 1:
+                parts.append({"text": f"Screenshot {i} of {total}:"})
+            parts.append({"inlineData": {"mimeType": mime, "data": data}})
+        decky.logger.info(f"ask: {total} print(s) enviados")
         contents.append({"role": "user", "parts": parts})
         queue = await asyncio.to_thread(chain, cfg, bool(clip), bool(image))
         if not queue:
@@ -559,8 +605,9 @@ class Plugin:
             question = f"🎤 {question}".strip()
         if image:
             self._shot.discard()  # o arquivo some assim que o envio termina
-            question = f"📷 {question}".strip()
+            question = f"📷{'×' + str(total) if total > 1 else ''} {question}".strip()
             kept = [x for x in thumbs if thumb_ok(x)]
+            await asyncio.to_thread(self._keep_full, [(t, d) for t, (_, d) in zip(thumbs, images)])
             if kept:
                 sent["thumb"] = kept[0]
             if len(kept) > 1:
