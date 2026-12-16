@@ -30,7 +30,7 @@ As fotos foram tiradas na fase Decky-Gemi, antes da troca de nome.
 - Estilo de resposta (Curta, Normal ou Detalhada) e modo Sem spoilers.
 - **Troca automática de modelo e de IA** quando a cota acaba, com aviso no chat e opção de escolher outro modelo.
 - Botões Parar, Copiar e notificação quando a resposta chega com o menu fechado.
-- **Mensagens automáticas editáveis** (aba Geral das Configurações): até 20, com restauração das padrão. Melhores configurações e Analisar desempenho são fixas.
+- **Mensagens automáticas editáveis** (aba Geral das Configurações): até 20, com restauração das padrão e print opcional nas criadas por você. Melhores configurações e Analisar desempenho são fixas.
 - Idiomas: português, inglês e espanhol (automático pelo Steam ou escolhido em Configurações).
 
 ## Instalação

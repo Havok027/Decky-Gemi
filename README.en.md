@@ -30,7 +30,7 @@ The photos were taken during the Decky-Gemi phase, before the rename.
 - Answer style (Short, Normal or Detailed) and a No spoilers mode.
 - **Automatic model and AI switch** when the quota runs out, with a notice in the chat and the option to pick another model.
 - Stop and Copy buttons, plus a notification when the answer arrives with the menu closed.
-- **Editable automatic messages** (General tab in Settings): up to 20, with defaults you can restore. Best settings and Analyze performance are fixed.
+- **Editable automatic messages** (General tab in Settings): up to 20, with defaults you can restore and an optional screenshot on the ones you create. Best settings and Analyze performance are fixed.
 - Languages: Portuguese, English and Spanish (automatic from Steam or chosen in Settings).
 
 ## Installation
