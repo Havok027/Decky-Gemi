@@ -206,5 +206,12 @@ export const CSS_ALL = `
 .px-bar { height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255,255,255,.14); }
 .px-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4b6bff, #b45cff); transition: width 120ms linear; }
 
+/* ---- 0.4.14: textos longos quebram linha nas configurações e no chat; abas cabem no menu rápido ---- */
+.px-glass-scope .px-settings .DialogButton.px-own, .px-glass-scope .px-sys .DialogButton.px-own { white-space: normal !important;
+  height: auto !important; min-height: 34px !important; padding: 5px 8px !important; font-size: 13px !important; line-height: 1.2 !important; text-align: center; }
+.px-glass-scope .px-settings .px-tabs { gap: 2px; padding: 3px; }
+.px-glass-scope .px-settings .px-tabs .DialogButton.px-own { flex: 1 1 auto !important; white-space: nowrap !important; padding: 0 2px !important; font-size: 11px !important; }
+.px-glass-scope .px-settings .px-tabs .DialogButton.px-own:last-child { flex: 0 0 24px !important; }
+
 @media (prefers-reduced-motion: reduce) { .px-own { transition: none; } }
 `;

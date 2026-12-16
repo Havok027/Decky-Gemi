@@ -1,5 +1,5 @@
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
-import { Router } from "@decky/ui";
+import { Navigation, Router } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { ask, cancelAsk, mangoActive, mangoClean, clearHistory, getDevice, setModel, discardShot, dropAudio, getState, playAudio, shotPreview, startAudio, stopAudio, takeShot, setProvider, installProvider, uninstallProvider } from "./api";
 import { watchLaunch } from "./launch";
@@ -14,7 +14,7 @@ function loadSpoiler(): boolean {
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumb: "", game: "", audioOk: true };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumb: "", game: "", audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -358,15 +358,29 @@ export const analyzePerformance = async (sym: string, a: Answers, secs = 60) => 
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
 
+/** Questionário respondido: fica guardado no chat até o usuário abrir a tela do jogo e tocar em OK. */
+export const queueSettings = (a: Answers) => update({ waitShot: { a, chat: chatKey() }, quick: false });
+
+/** Botões do aviso no chat. Se o print ou o envio falhar, o formulário continua guardado. */
+export const confirmSettings = async (withShot: boolean) => {
+  const wait = state.waitShot;
+  if (!wait || state.pending || state.shooting || state.recording) return;
+  const before = state.messages.length;
+  if (!(await askSettings(wait.a, withShot))) return;
+  if (state.messages.length === before && !retry) update({ waitShot: wait });
+};
+
 /** Envia o questionário: o chat mostra uma linha curta; o Gemini recebe o contexto completo. */
-export const askSettings = async (a: Answers, withShot = false) => {
-  if (state.pending || state.shooting || state.recording) return;
+export const askSettings = async (a: Answers, withShot = false): Promise<boolean> => {
+  if (state.pending || state.shooting || state.recording) return false;
   const dev = await deviceName();
   const game = state.game;
   const auto = withShot && !state.shot; // print tirado por este envio, não pelo botão Print
   if (auto) {
+    update({ shooting: true }); // bloqueia um segundo toque durante a espera
+    Navigation.CloseSideMenus();
     await new Promise((r) => setTimeout(r, 600)); // dá tempo de o menu fechar antes do print
-    await attachShot(); // se falhar, segue só com o questionário
+    if (!(await attachShot())) return false;
   }
   const shot = withShot && state.shot;
   const line = `⚙️ ${t("q5ask", { game, device: dev })} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}${shot ? " · 📷" : ""}`;
@@ -383,14 +397,16 @@ export const askSettings = async (a: Answers, withShot = false) => {
     + "Recommend in-game graphics settings and the FPS limit, and ALWAYS state a suggested TDP in watts for the current power state in the Device line "
     + "(if plugged in, the device may allow a higher TDP: also give the on-battery value). Keep it short.]";
   const mine = auto ? state.thumb : "";
+  update({ waitShot: null });
   await submit({ question: line, audio: 0, shot, thumb: state.thumb, photo: state.photo, extra, proton: true }, true);
   if (auto && state.shot && !state.pending && state.thumb === mine) await removeShot();
+  return true;
 };
 
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory(activeChat);
-  update({ exhausted: "", messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
+  update({ exhausted: "", waitShot: null, messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
   retry = null;
   fulls.clear();
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));

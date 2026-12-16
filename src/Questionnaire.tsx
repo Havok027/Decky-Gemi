@@ -3,7 +3,7 @@ import { useState } from "react";
 import { t } from "./i18n";
 import { type Answers, DEFAULT_ANSWERS } from "./types";
 import { GButton, Skin } from "./ui";
-import { askSettings, deviceName, runningAppId, runningGame, useChat } from "./useChat";
+import { deviceName, queueSettings, runningAppId, runningGame, useChat } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
 
@@ -41,23 +41,8 @@ export function Row<T extends string | number | boolean>({ label, value, options
 
 function QuestionnaireModal({ game, device, closeModal }: { game: string; device: string; closeModal?: () => void }) {
   const [a, setA] = useState<Answers>(() => loadAnswers(runningAppId()));
-  const [step, setStep] = useState<"form" | "shot">("form");
   const { pending } = useChat();
   const yesNo: Array<[boolean, string]> = [[true, t("yes")], [false, t("no")]];
-  const send = (withShot: boolean) => { closeModal?.(); void askSettings(a, withShot); };
-  if (step === "shot") {
-    return (
-      <ModalRoot closeModal={closeModal} onCancel={() => setStep("form")}>
-        <Skin>
-          <b className="px-title">📷 {t("shotAsk")}</b>
-          <div className="px-hint">{t("shotInfo")}</div>
-          <GButton on wide disabled={!!pending} onClick={() => send(true)}>📷 {t("shotYes")}</GButton>
-          <GButton wide disabled={!!pending} onClick={() => send(false)}>{t("shotNo")}</GButton>
-          <GButton wide onClick={() => setStep("form")}>{t("back")}</GButton>
-        </Skin>
-      </ModalRoot>
-    );
-  }
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
@@ -72,7 +57,7 @@ function QuestionnaireModal({ game, device, closeModal }: { game: string; device
         <Row label={t("rPrio")} value={a.prio} onPick={(prio) => setA({ ...a, prio })}
           options={[["bat", t("p_bat")], ["bal", t("p_bal")], ["perf", t("p_perf")]]} />
         <div className="px-qz-row">
-          <GButton on disabled={!!pending} onClick={() => { saveAnswers(a, runningAppId()); setStep("shot"); }}>{t("send")}</GButton>
+          <GButton on disabled={!!pending} onClick={() => { saveAnswers(a, runningAppId()); queueSettings(a); closeModal?.(); }}>{t("send")}</GButton>
         </div>
       </Skin>
     </ModalRoot>

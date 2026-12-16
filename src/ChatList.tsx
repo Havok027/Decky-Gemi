@@ -8,7 +8,7 @@ import { pretty } from "./models";
 import Shortcuts from "./Shortcuts";
 import { GButton, MsgThumb } from "./ui";
 import SettingsModal from "./SettingsModal";
-import { closeQuick, copyText, listen, useChat } from "./useChat";
+import { chatKey, closeQuick, confirmSettings, copyText, listen, useChat } from "./useChat";
 
 const systemText = (s: Msg["sys"]): string => {
   if (!s) return "";
@@ -22,13 +22,14 @@ const systemText = (s: Msg["sys"]): string => {
 export default function ChatList({ messages, pending, pendingThumb = "", game = "", quick = false }: { messages: Msg[]; pending: string; pendingThumb?: string; game?: string; quick?: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const { quota, exhausted } = useChat();
+  const { quota, exhausted, waitShot, shooting } = useChat();
+  const waiting = !!waitShot && waitShot.chat === chatKey();
 
   useEffect(() => {
     if (pending || quick) stick.current = true;
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, pending, quick, quota, exhausted]);
+  }, [messages, pending, quick, quota, exhausted, waiting]);
 
   const bubble = (key: string | number, msg: Msg, copy = false) => msg.role === "system" ? (
     <div key={key} className="px-msg system">
@@ -59,7 +60,7 @@ export default function ChatList({ messages, pending, pendingThumb = "", game = 
       }}
     >
       <Focusable style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {!messages.length && !pending && !quick && <div className="px-hint">{t("empty")}</div>}
+        {!messages.length && !pending && !quick && !waiting && <div className="px-hint">{t("empty")}</div>}
         {messages.map((m, i) => bubble(i, m, m.role === "model"))}
         {!!pending && bubble("q", { role: "user", text: pending, thumb: pendingThumb || undefined })}
         {!!quota && !pending && <ModelPicker failed={quota} />}
@@ -68,6 +69,15 @@ export default function ChatList({ messages, pending, pendingThumb = "", game = 
             <div className="px-sys">
               {t("exhausted", { who: exhausted })}
               <GButton wide onClick={() => showModal(<SettingsModal />)}>{t("settings")}</GButton>
+            </div>
+          </div>
+        )}
+        {waiting && !pending && (
+          <div className="px-msg system">
+            <div className="px-sys">
+              {t("waitShot")}
+              <GButton wide on disabled={shooting} onClick={() => void confirmSettings(true)}>📷 {t("okBtn")}</GButton>
+              <GButton wide disabled={shooting} onClick={() => void confirmSettings(false)}>{t("noShot")}</GButton>
             </div>
           </div>
         )}
