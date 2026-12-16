@@ -19,7 +19,7 @@ def queue(pref: str) -> List[str]:
 
 
 def call(key: str, model: str, contents: list, search: bool, tokens: int, system: str, timeout: float = 30) -> Dict[str, Any]:
-    body: Dict[str, Any] = {"model": model, "messages": openai_compat.messages(contents[-7:], system),
+    body: Dict[str, Any] = {"model": model, "messages": openai_compat.messages(contents, system),
                             "max_completion_tokens": 2048}
     extra = {"reasoning_effort": "low"} if "gpt-oss" in model else {"reasoning_format": "hidden"}
     try:

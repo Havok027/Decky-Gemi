@@ -6,9 +6,10 @@ import openai_compat
 from openai_compat import dead_until, error_code  # noqa: F401
 
 BASE = "https://openrouter.ai/api/v1"
-DEFAULT_MODEL = "openrouter/free"
-STATIC = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]
-MODELS = [(DEFAULT_MODEL, "best")] + [(m, "fast") for m in STATIC]
+FREE = "openrouter/free"  # roteador que sorteia um modelo grátis: imprevisível, fica por último
+STATIC = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]  # do melhor para o pior
+DEFAULT_MODEL = STATIC[0]
+MODELS = [(m, "best" if i == 0 else "fast") for i, m in enumerate(STATIC)] + [(FREE, "auto")]
 CACHE: Dict[str, Any] = {"at": 0.0, "ids": []}
 
 
@@ -18,9 +19,14 @@ def free_vision(data: Dict[str, Any]) -> List[str]:
             and "image" in (m.get("architecture") or {}).get("input_modalities", [])]
 
 
+def ranked(ids: List[str]) -> List[str]:
+    """Conhecidos na ordem de prioridade, depois os novos na ordem da API. O roteador sorteador nunca entra aqui."""
+    return [m for m in STATIC if m in ids] + [m for m in ids if m not in STATIC and m != FREE]
+
+
 def options() -> list:
-    ids = CACHE["ids"]
-    return [(DEFAULT_MODEL, "best")] + [(m, "fast") for m in ids] if ids else MODELS
+    ids = ranked(CACHE["ids"])
+    return [(m, "best" if i == 0 else "fast") for i, m in enumerate(ids)] + [(FREE, "auto")] if ids else MODELS
 
 
 def queue(pref: str) -> List[str]:
@@ -30,9 +36,10 @@ def queue(pref: str) -> List[str]:
             CACHE["at"] = time.time()
         except (OSError, ValueError, KeyError, TypeError):
             CACHE["at"] = time.time() - 6 * 3600 + 300  # falhou: usa a lista fixa e tenta em 5 min
-    live = CACHE["ids"]
-    rest = [m for m in STATIC if m in live] + [m for m in live if m not in STATIC] if live else STATIC
-    return list(dict.fromkeys([pref, DEFAULT_MODEL, *rest]))[:5]
+    rest = ranked(CACHE["ids"]) or list(STATIC)
+    if pref == FREE:  # escolha manual do usuário: vale primeiro
+        return [FREE, *rest[:4]]
+    return list(dict.fromkeys([pref, *rest]))[:4] + [FREE]
 
 
 def call(key: str, model: str, contents: list, search: bool, tokens: int, system: str, timeout: float = 30) -> Dict[str, Any]:

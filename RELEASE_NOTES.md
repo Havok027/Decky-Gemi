@@ -1,4 +1,5 @@
-# Decky-Sage 0.4.10
+# Decky-Sage 0.4.11
 
-- **Tomada ou bateria:** toda pergunta informa à IA se o aparelho está na tomada ou na bateria. O TDP sugerido vale para o estado atual e a resposta cita também o outro, como valor para testar, já que alguns aparelhos aceitam TDP maior na tomada.
-- **Print na tela de configurações do jogo:** em Melhores configurações, o plugin pergunta se você está na tela de configurações do jogo. Se sim, tira 1 print e envia junto, e a IA sugere um valor para cada opção que aparece. O aviso explica que cada print mostra só a página aberta e que dá para repetir em outras páginas, na mesma conversa do jogo. Se não, segue só com o questionário.
+- **Histórico por IA:** em Configurações, cada IA (Gemini, OpenRouter e Groq) tem o ajuste "Mensagens anteriores enviadas à IA", de 0 a 8, padrão 4. Com 0, só a pergunta atual é enviada. Se uma IA falhar e outra assumir, a nova recebe o histórico no tamanho que você definiu para ela.
+- **OpenRouter em ordem de qualidade:** os modelos aparecem do melhor para o pior, e o novo padrão é o primeiro da lista. O `openrouter/free`, que sorteia o modelo, passa a ser o último recurso (marcado com 🎲). Sua escolha manual continua valendo primeiro.
+- **Groq:** a ordem da fila segue a lista (do melhor para o pior), e o corte de mensagens que não tinha efeito foi removido.

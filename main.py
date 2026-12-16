@@ -52,10 +52,25 @@ SYSTEM = ("You are a concise research assistant on a handheld gaming PC running 
 MAX_CHATS = 30  # chats por jogo guardados; os mais antigos saem primeiro
 
 
-def compact_history(history: List[Dict[str, Any]], budget: int = 3500) -> str:
+HIST_DEFAULT, HIST_MAX = 4, 8  # mensagens do chat enviadas a cada IA (ajustável por IA em Configurações)
+
+
+def hist_n(cfg: Dict[str, Any], prov: Any) -> int:
+    """Quantas mensagens anteriores esta IA recebe. 0 = só a pergunta atual."""
+    own = cfg if prov.id == providers.DEFAULT else (cfg.get(prov.id) or {})
+    try:
+        n = int(own.get("hist_n", HIST_DEFAULT))
+    except (TypeError, ValueError):
+        n = HIST_DEFAULT
+    return max(0, min(HIST_MAX, n))
+
+
+def compact_history(history: List[Dict[str, Any]], budget: int = 3500, n: int = HIST_MAX) -> str:
     """Resumo único do chat do jogo para a API: poucas linhas curtas e só o último contexto de medições. O chat
     continua inteiro na tela; só o que vai para a IA é enxuto (menos tokens por pergunta)."""
-    msgs = [m for m in history if m.get("role") != "system" and m.get("text")][-8:]
+    if n <= 0:
+        return ""
+    msgs = [m for m in history if m.get("role") != "system" and m.get("text")][-n:]
     ctx = next((m["ctx"] for m in reversed(msgs) if m.get("ctx")), "")
     lines: List[str] = []
     used = 0
@@ -251,7 +266,8 @@ class Plugin:
                 "models": [{"id": m, "group": g} for m, g in prov.module.options()], "autoswitch": auto,
                 "provider": prov.id, "audio_ok": "google" in usable if auto else prov.audio,
                 "providers": [{**providers.public(providers.PROVIDERS[p]), "installed": p in have, "enabled": p not in off,
-                               "has_key": bool(providers.settings(dict(cfg), providers.PROVIDERS[p]).get("key"))} for p in listed],
+                               "has_key": bool(providers.settings(dict(cfg), providers.PROVIDERS[p]).get("key")),
+                               "history_n": hist_n(cfg, providers.PROVIDERS[p])} for p in listed],
                 "history": [{k: v for k, v in m.items() if k != "ctx"} for m in self._chats().get(chat, [])]}
 
     async def set_enabled(self, pid: str, on: bool) -> None:
@@ -347,6 +363,13 @@ class Plugin:
         DEAD.pop(f"{prov.id}:{model}", None)  # escolha manual: testa de novo
         self._save(self._cfg(), cfg)
 
+    async def set_history(self, pid: str, n: int) -> None:
+        cfg = self._load(self._cfg(), {})
+        if pid not in providers.installed(cfg):
+            return
+        providers.settings(cfg, providers.PROVIDERS[pid])["hist_n"] = max(0, min(HIST_MAX, int(n)))
+        self._save(self._cfg(), cfg)
+
     async def set_autoswitch(self, on: bool) -> None:
         cfg = self._load(self._cfg(), {})
         cfg["autoswitch"] = bool(on)
@@ -432,9 +455,6 @@ class Plugin:
                 parts.append({"inlineData": {"mimeType": "image/jpeg" if jpeg else "image/png", "data": data}})
             else:
                 image = None
-        summary = compact_history(history)
-        if summary:
-            parts.insert(0, {"text": summary})
         contents.append({"role": "user", "parts": parts})
         queue = await asyncio.to_thread(chain, cfg, bool(clip), bool(image))
         if not queue:
@@ -457,8 +477,11 @@ class Plugin:
             key = providers.settings(cfg, prov)["key"]
             use_search = search and prov.search
 
+            summary = compact_history(history, n=hist_n(cfg, prov))  # cada IA recebe o histórico do tamanho que escolheu
+            payload = [{"role": "user", "parts": [{"text": summary}, *contents[0]["parts"]]}] if summary else contents
+
             async def attempt(with_search: bool) -> Dict[str, Any]:
-                task = asyncio.to_thread(prov.module.call, key, model, contents, with_search, tokens, SYSTEM, limit)
+                task = asyncio.to_thread(prov.module.call, key, model, payload, with_search, tokens, SYSTEM, limit)
                 return await asyncio.wait_for(task, limit)
 
             try:
