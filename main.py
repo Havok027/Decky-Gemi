@@ -49,6 +49,7 @@ DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica 
 SYSTEM = ("You are a concise research assistant on a handheld gaming PC running SteamOS. The exact device is given "
           "in the [Device: ...] line of each message; never assume it is a Steam Deck unless that line says so. "
           "Answer in the user's language, in short plain text without Markdown. Say when you are unsure.")
+MAX_SHOTS = 4  # prints por mensagem
 MAX_CHATS = 30  # chats por jogo guardados; os mais antigos saem primeiro
 
 
@@ -411,7 +412,8 @@ class Plugin:
     async def ask(self, question: str, game: str = "", audio: bool = False, shot: bool = False,
                   thumb: str = "", photo: str = "",
                   spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
-                  proton: bool = False, chat: str = "", target: int = 0) -> Dict[str, Any]:
+                  proton: bool = False, chat: str = "", target: int = 0,
+                  more: Any = None) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not ready(cfg):
             return {"error": "NO_KEY"}
@@ -447,14 +449,27 @@ class Plugin:
             parts.insert(0, {"text": "[Spoiler-free mode: do not reveal story, plot twists or unexplored content; give only gradual hints.]"})
         if game:
             parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
-        image = self._shot.path if shot and self._shot and self._shot.path.is_file() else None
-        if image:
-            jpeg = photo if 0 < len(photo) <= 2_000_000 and photo.isascii() else ""
-            data = jpeg or await asyncio.to_thread(self._shot.b64)  # JPEG leve; PNG só como reserva
-            if data:
-                parts.append({"inlineData": {"mimeType": "image/jpeg" if jpeg else "image/png", "data": data}})
-            else:
-                image = None
+        jpeg_ok = lambda p: isinstance(p, str) and 0 < len(p) <= 2_000_000 and p.isascii()
+        thumb_ok = lambda x: isinstance(x, str) and x.startswith("data:image/jpeg;base64,") and len(x) <= 40_000
+        images: List[tuple] = []  # (tipo, base64), na ordem em que os prints foram tirados
+        thumbs: List[str] = []
+        if shot:
+            for item in (more or [])[:MAX_SHOTS - 1]:
+                if jpeg_ok(item[0]):
+                    images.append(("image/jpeg", item[0]))
+                    thumbs.append(item[1])
+            if jpeg_ok(photo):  # JPEG leve; o PNG em disco é só a reserva
+                images.append(("image/jpeg", photo))
+                thumbs.append(thumb)
+            elif self._shot and self._shot.path.is_file():
+                data = await asyncio.to_thread(self._shot.b64)
+                if data:
+                    images.append(("image/png", data))
+                    thumbs.append(thumb)
+        image = bool(images)
+        if len(images) > 1:
+            parts.append({"text": f"[{len(images)} screenshots attached, in the order they were taken.]"})
+        parts += [{"inlineData": {"mimeType": mime, "data": data}} for mime, data in images]
         contents.append({"role": "user", "parts": parts})
         queue = await asyncio.to_thread(chain, cfg, bool(clip), bool(image))
         if not queue:
@@ -545,8 +560,11 @@ class Plugin:
         if image:
             self._shot.discard()  # o arquivo some assim que o envio termina
             question = f"📷 {question}".strip()
-            if thumb.startswith("data:image/jpeg;base64,") and len(thumb) <= 40_000:
-                sent["thumb"] = thumb
+            kept = [x for x in thumbs if thumb_ok(x)]
+            if kept:
+                sent["thumb"] = kept[0]
+            if len(kept) > 1:
+                sent["thumbs"] = kept
         if extra:
             sent["ctx"] = extra[:6000]
         history += [{"role": "user", "text": question, **sent},

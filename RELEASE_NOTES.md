@@ -1,4 +1,4 @@
-# Decky-Sage 0.4.14
+# Decky-Sage 0.4.15
 
-- **Melhores configurações:** depois do formulário, o chat guarda as respostas e espera. Abra a tela de configurações do jogo e toque em OK para enviar o print, sem preencher de novo.
-- **Menu rápido:** textos longos nos botões das configurações não são mais cortados, e as abas cabem na tela.
+- **Vários prints na mesma mensagem:** cada toque no botão Print soma mais um (até 4). O × remove o último.
+- **Mensagens criadas com print:** ficam aguardando no chat para você tirar outros prints e comparar itens antes de enviar.
