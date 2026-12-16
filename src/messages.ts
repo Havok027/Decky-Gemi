@@ -9,7 +9,7 @@ export const MAX_CHARS = 200;
 
 interface Store {
   edited: Record<string, string>; // id padrão -> texto alterado
-  custom: Array<{ id: string; text: string }>;
+  custom: Array<{ id: string; text: string; shot?: boolean }>; // sem "shot" = com print
 }
 const KEY = "decky-sage-messages";
 
@@ -30,24 +30,24 @@ const commit = (next: Store) => {
   subscribers.forEach((f) => f());
 };
 
-export interface Message { id: string; icon: string; text: string; isDefault: boolean; edited: boolean }
+export interface Message { id: string; icon: string; text: string; isDefault: boolean; edited: boolean; shot: boolean }
 
 export const messages = (): Message[] => [
-  ...DEFAULTS.map(([id, icon]) => ({ id, icon, text: store.edited[id] ?? t(`q${id}`), isDefault: true, edited: id in store.edited })),
-  ...store.custom.map((m) => ({ ...m, icon: "💬", isDefault: false, edited: false })),
+  ...DEFAULTS.map(([id, icon]) => ({ id, icon, text: store.edited[id] ?? t(`q${id}`), isDefault: true, edited: id in store.edited, shot: true })),
+  ...store.custom.map((m) => ({ ...m, icon: "💬", isDefault: false, edited: false, shot: m.shot !== false })),
 ];
 
 /** Cria (id vazio) ou altera uma mensagem. */
-export const saveMessage = (id: string, value: string) => {
+export const saveMessage = (id: string, value: string, shot = true) => {
   const text = value.trim().slice(0, MAX_CHARS);
   if (!text) return;
   if (DEFAULTS.some(([d]) => d === id)) {
     if (text === t(`q${id}`)) return resetMessage(id);
     commit({ ...store, edited: { ...store.edited, [id]: text } });
   } else if (id) {
-    commit({ ...store, custom: store.custom.map((m) => (m.id === id ? { id, text } : m)) });
+    commit({ ...store, custom: store.custom.map((m) => (m.id === id ? { id, text, shot } : m)) });
   } else if (messages().length < MAX_MESSAGES) {
-    commit({ ...store, custom: [...store.custom, { id: `c${Date.now()}`, text }] });
+    commit({ ...store, custom: [...store.custom, { id: `c${Date.now()}`, text, shot }] });
   }
 };
 export const resetMessage = (id: string) => {

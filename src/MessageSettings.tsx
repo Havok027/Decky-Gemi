@@ -11,12 +11,14 @@ const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap
 
 function EditModal({ message, closeModal }: { message?: Message; closeModal?: () => void }) {
   const [value, setValue] = useState(message?.text ?? "");
+  const [shot, setShot] = useState(message?.shot ?? true);
   return (
     <ModalRoot closeModal={closeModal} onCancel={closeModal}>
       <Skin>
         <TextField label={`${t("msgText")} (${value.length}/${MAX_CHARS})`} value={value} focusOnMount onChange={(e) => setValue(e.target.value.slice(0, MAX_CHARS))} />
+        {!message?.isDefault && <GButton on={shot} onClick={() => setShot(!shot)}>📷 {t("print")}: {t(shot ? "on" : "off")}</GButton>}
         <div className="px-modal-actions">
-          <GButton disabled={!value.trim()} onClick={() => { saveMessage(message?.id ?? "", value); closeModal?.(); }}>{t("save")}</GButton>
+          <GButton disabled={!value.trim()} onClick={() => { saveMessage(message?.id ?? "", value, shot); closeModal?.(); }}>{t("save")}</GButton>
           <GButton onClick={() => closeModal?.()}>{t("close")}</GButton>
         </div>
       </Skin>
@@ -32,7 +34,7 @@ export default function MessageSettings() {
       <div className="px-label">{t("msgs")} ({list.length}/{MAX_MESSAGES})</div>
       {list.map((m) => (
         <Focusable key={m.id} className="px-order" style={columns} {...horizontal}>
-          <GButton onClick={() => showModal(<EditModal message={m} />)}><span style={clip}>{m.icon} {m.text}</span></GButton>
+          <GButton onClick={() => showModal(<EditModal message={m} />)}><span style={clip}>{m.icon} {m.text}{!m.isDefault && m.shot ? " 📷" : ""}</span></GButton>
           {m.isDefault
             ? <GButton label={t("reset")} disabled={!m.edited} onClick={() => resetMessage(m.id)}>↺</GButton>
             : <GButton label={t("remove")} onClick={() => confirm(t("msgRemove"), () => removeMessage(m.id))}>×</GButton>}
