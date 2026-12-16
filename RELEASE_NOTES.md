@@ -1,3 +1,4 @@
-# Decky-Sage 0.4.13
+# Decky-Sage 0.4.14
 
-- **Print opcional nas suas mensagens:** ao criar ou editar uma mensagem automática, escolha se ela envia o print ou só o texto. As que enviam aparecem com 📷 na lista.
+- **Melhores configurações:** depois do formulário, o chat guarda as respostas e espera. Abra a tela de configurações do jogo e toque em OK para enviar o print, sem preencher de novo.
+- **Menu rápido:** textos longos nos botões das configurações não são mais cortados, e as abas cabem na tela.
