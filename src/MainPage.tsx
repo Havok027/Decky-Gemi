@@ -9,12 +9,13 @@ import { CSS_ALL } from "./styles";
 import ChatList from "./ChatList";
 import { GameBadge, QuickToggle } from "./Shortcuts";
 import { GButton, ShotChip } from "./ui";
-import { loadChat, notify, runningGame, sendChat, setDraft, setPanelVisible, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, useChat } from "./useChat";
+import { loadChat, notify, runningGame, sendChat, setDraft, setPanelVisible, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, MAX_SHOTS, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
 export default function MainPage() {
-  const { messages, pending, draft: text, useGame, recording, audio, shot, shooting, thumb, pendingThumb, quick } = useChat();
+  const { messages, pending, draft: text, useGame, recording, audio, shots, shooting, pendingThumbs, quick } = useChat();
+  const shot = shots.length > 0;
   const busy = !!pending;
   const running = runningGame();
   const game = useGame ? running : "";
@@ -51,7 +52,7 @@ export default function MainPage() {
       </Focusable>
 
       <div className="px-chatbox px-full-chat">
-        <ChatList messages={messages} pending={pending} pendingThumb={pendingThumb} game={game} quick={quick} />
+        <ChatList messages={messages} pending={pending} pendingThumbs={pendingThumbs} game={game} quick={quick} />
       </div>
       {!!game && <QuickToggle />}
 
@@ -60,7 +61,7 @@ export default function MainPage() {
       <Focusable className="px-row" style={{ flexWrap: "nowrap", paddingBottom: 18 }} {...row}>
         {recording ? <div style={{ flex: 1, minWidth: 0 }}><Waveform /></div> : (
           <div className="px-input" style={{ flex: 1, display: "flex", alignItems: "center", gap: 8 }}>
-            {shot && <ShotChip thumb={thumb} />}
+            {shot && <ShotChip shots={shots} />}
             <TextField
               label={shot ? t("shotMsg") : t("ask")}
               disabled={busy}
@@ -71,7 +72,7 @@ export default function MainPage() {
           </div>
         )}
         <GButton rec={recording} disabled={busy} onClick={() => void toggleAudio()}>{t(recording ? "stop" : "audio")}</GButton>
-        <GButton ok={shot} disabled={busy || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
+        <GButton ok={shot} disabled={busy || shooting || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>{t("print")}{shot ? ` ${shots.length}` : ""}</GButton>
         {busy
           ? <GButton rec icon={<FaStop />} onClick={() => void stopAsk()}>{t("stop")}</GButton>
           : <GButton on disabled={!text.trim() && !recording && !audio && !shot} onClick={() => void send()}>{t("send")}</GButton>}

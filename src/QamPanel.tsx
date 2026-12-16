@@ -12,12 +12,13 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
 import { GButton, ShotChip } from "./ui";
-import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, setPanelVisible, stopAsk, toggleAudio, toggleShot, useChat } from "./useChat";
+import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, setPanelVisible, stopAsk, toggleAudio, toggleShot, useChat, MAX_SHOTS } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
 
 export default function QamPanel() {
-  const { messages, pending, draft, recording, audio, shot, shooting, thumb, pendingThumb, game, useGame, quick } = useChat();
+  const { messages, pending, draft, recording, audio, shots, shooting, pendingThumbs, game, useGame, quick } = useChat();
+  const shot = shots.length > 0;
   const [view, setView] = useState<"chat" | "settings">("chat");
   const [height, setHeight] = useState(520);
   const root = useRef<HTMLDivElement>(null);
@@ -106,7 +107,7 @@ export default function QamPanel() {
             <GButton icon={<FaCog />} onClick={() => setView("settings")} />
           </Focusable>
           <div className="px-chatbox">
-            <ChatList messages={messages} pending={pending} pendingThumb={pendingThumb} game={useGame ? game : ""} quick={quick} />
+            <ChatList messages={messages} pending={pending} pendingThumbs={pendingThumbs} game={useGame ? game : ""} quick={quick} />
           </div>
           <Focusable className="px-controls">
             <AudioStatus />
@@ -117,7 +118,7 @@ export default function QamPanel() {
             <div className="px-composer">
               {recording ? <Waveform /> : (
                 <div className={`px-input${shot ? " px-has-shot" : ""}`}>
-                  {shot && <ShotChip thumb={thumb} />}
+                  {shot && <ShotChip shots={shots} />}
                   <TextField
                     {...({ placeholder: t(shot ? "shotMsg" : "msg") } as any)}
                     disabled={!!pending}
@@ -131,7 +132,7 @@ export default function QamPanel() {
                 <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
                   {t(recording ? "stop" : "audio")}
                 </GButton>
-                <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting} onClick={() => void toggleShot()}>{t("print")}</GButton>
+                <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>{t("print")}{shot ? ` ${shots.length}` : ""}</GButton>
                 {pending
                   ? <GButton icon={<FaStop />} rec onClick={() => void stopAsk()}>{t("stop")}</GButton>
                   : <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>}

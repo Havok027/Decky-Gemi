@@ -14,7 +14,9 @@ function loadSpoiler(): boolean {
 }
 
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shot: false, shooting: false, thumb: "", photo: "", spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumb: "", game: "", audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
+export const MAX_SHOTS = 4;
+interface Shot { thumb: string; photo: string }
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shots: [] as Shot[], shooting: false, waitMsg: null as { q: string; hint: string; chat: string } | null, spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumbs: [] as string[], game: "", audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -162,8 +164,9 @@ const makeImages = async (): Promise<{ thumb: string; photo: string }> => {
   }
 };
 
-/** Captura e anexa o print; false se falhar. */
+/** Captura e soma um print aos já anexados; false se falhar ou se chegou ao limite. */
 const attachShot = async (): Promise<boolean> => {
+  if (state.shots.length >= MAX_SHOTS) return false;
   update({ shooting: true });
   try {
     const ok = await takeShot();
@@ -171,7 +174,9 @@ const attachShot = async (): Promise<boolean> => {
       notify("SHOT");
       return false;
     }
-    update({ shot: true, ...(await makeImages()) });
+    const next = await makeImages();
+    // Sem o JPEG só existe o arquivo do último print: não dá para juntar com os anteriores.
+    update({ shots: next.photo ? [...state.shots.filter((s) => s.photo), next] : [next] });
     return true;
   } catch {
     notify("SHOT");
@@ -181,18 +186,17 @@ const attachShot = async (): Promise<boolean> => {
   }
 };
 
-/** Remove o anexo e apaga o arquivo do disco. */
+/** Remove o último print anexado; sem nenhum, apaga o arquivo do disco. */
 export const removeShot = async () => {
   if (state.pending) return;
-  update({ shot: false, thumb: "", photo: "" });
-  await discardShot().catch(() => {});
+  update({ shots: state.shots.slice(0, -1) });
+  if (!state.shots.length) await discardShot().catch(() => {});
 };
 
-/** Print manual: neutro em repouso; ativo anexa 1 print à próxima mensagem (texto ou áudio). */
+/** Print manual: cada toque soma um print à próxima mensagem (texto ou áudio). */
 export const toggleShot = async () => {
   if (state.shooting || state.pending) return;
-  if (state.shot) await removeShot();
-  else await attachShot();
+  await attachShot();
 };
 
 // O backend avisa com -1 quando a gravação chega ao limite.
@@ -222,7 +226,7 @@ export const listen = async (key: number) => {
   if (!ok) notify("PLAY");
 };
 
-interface Outgoing { question: string; audio: number; shot: boolean; thumb: string; photo: string; extra?: string; metrics?: number; proton?: boolean; target?: number }
+interface Outgoing { question: string; audio: number; shots: Shot[]; extra?: string; metrics?: number; proton?: boolean; target?: number }
 
 let run = 0;
 let retry: { out: Outgoing; keepDraft: boolean } | null = null;
@@ -233,21 +237,25 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   const id = ++run;
   const hasAudio = out.audio > 0;
   const draft = state.draft;
+  const card = state.waitMsg;
+  const shot = out.shots.length > 0;
+  const last = out.shots[out.shots.length - 1];
+  const thumbs = out.shots.map((s) => s.thumb).filter(Boolean);
   update({ exhausted: "", quota: "" });
   update({
-    pending: out.question || (hasAudio ? "🎤" : "📷"), pendingThumb: out.shot ? out.thumb : "",
+    pending: out.question || (hasAudio ? "🎤" : "📷"), pendingThumbs: thumbs,
     ...(keepDraft ? {} : { draft: "" }),
     ...(hasAudio ? { audio: 0 } : {}),
-    ...(out.shot ? { shot: false, thumb: "", photo: "" } : {}),
+    ...(shot ? { shots: [], waitMsg: null } : {}),
   });
   const restore = () => update({
     ...(keepDraft ? {} : { draft: draft || out.question }),
     ...(hasAudio ? { audio: out.audio } : {}),
-    ...(out.shot ? { shot: true, thumb: out.thumb, photo: out.photo } : {}),
+    ...(shot ? { shots: out.shots, waitMsg: card } : {}),
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, out.shot, out.shot ? out.thumb : "", out.shot ? out.photo : "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), runningAppId(), !!out.proton, activeChat, out.target ?? 0);
+    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, shot, last?.thumb ?? "", last?.photo ?? "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), runningAppId(), !!out.proton, activeChat, out.target ?? 0, out.shots.slice(0, -1).map((s) => [s.photo, s.thumb]));
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.ai) setAiName(r.ai);
@@ -260,10 +268,10 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
       restore();
       return;
     }
-    if (out.shot) remember(out.thumb, out.photo);
+    out.shots.forEach((s) => remember(s.thumb, s.photo));
     update({
       messages: [...state.messages,
-        { role: "user", text: `${out.shot ? "📷 " : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: out.shot && out.thumb ? out.thumb : undefined },
+        { role: "user", text: `${shot ? "📷 " : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: thumbs[0], thumbs: thumbs.length > 1 ? thumbs : undefined },
         ...(r.switched ? [{ role: "system" as const, text: "", sys: r.switched }] : []),
         { role: "model", text: r.text ?? "", sources: r.sources }],
       quota: "",
@@ -281,7 +289,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   } finally {
     if (id === run) {
       undo = null;
-      update({ pending: "", pendingThumb: "" });
+      update({ pending: "", pendingThumbs: [] });
     }
   }
 };
@@ -301,7 +309,7 @@ export const stopAsk = async () => {
   if (!back) return;
   undo = null;
   run++;
-  update({ pending: "", pendingThumb: "" });
+  update({ pending: "", pendingThumbs: [] });
   back();
   await cancelAsk().catch(() => {});
 };
@@ -309,19 +317,38 @@ export const stopAsk = async () => {
 export const sendChat = async () => {
   if (state.recording) await toggleAudio();
   const question = state.draft.trim();
-  if ((!question && state.audio <= 0 && !state.shot) || state.pending || state.shooting) return;
-  await submit({ question, audio: state.audio, shot: state.shot, thumb: state.thumb, photo: state.photo });
+  if ((!question && state.audio <= 0 && !state.shots.length) || state.pending || state.shooting) return;
+  await submit({ question, audio: state.audio, shots: state.shots });
 };
 
-/** Atalho de jogo: captura o print sozinho e envia a pergunta junto (ou só a pergunta, sem print). */
+/** Atalho de jogo: envia os prints já anexados (ou tira um) junto da pergunta; ou só a pergunta. */
 export const quickAsk = async (question: string, withShot = true, extra = "") => {
   if (state.pending || state.shooting || state.recording) return;
-  const auto = withShot && !state.shot; // print tirado por este atalho, não pelo botão Print
+  const auto = withShot && !state.shots.length; // print tirado por este atalho, não pelo botão Print
   if (auto) await attachShot(); // se falhar, a pergunta segue sem print
-  const mine = auto ? state.thumb : "";
-  await submit({ question, audio: 0, shot: withShot && state.shot, thumb: state.thumb, photo: state.photo, extra }, true);
-  // Se o envio falhou ou foi parado, o print automático não fica anexado no botão Print.
-  if (auto && state.shot && !state.pending && state.thumb === mine) await removeShot();
+  const mine = state.shots;
+  await submit({ question, audio: 0, shots: withShot ? mine : [], extra }, true);
+  // Se o envio falhou ou foi parado, o print automático não fica anexado.
+  if (auto && !state.pending && mine.length && state.shots === mine) await removeShot();
+};
+
+/** Mensagem criada com print: espera no chat para o usuário juntar quantos prints quiser. */
+export const queueMessage = async (q: string, hint: string) => {
+  if (state.pending || state.shooting || state.recording) return;
+  update({ waitMsg: { q, hint, chat: chatKey() }, quick: false });
+  if (!state.shots.length) await attachShot();
+};
+
+export const sendWaiting = async () => {
+  const wait = state.waitMsg;
+  if (!wait || !state.shots.length || state.pending || state.shooting || state.recording) return;
+  await submit({ question: wait.q, audio: 0, shots: state.shots, extra: wait.hint }, true);
+};
+
+export const cancelWaiting = async () => {
+  if (state.pending) return;
+  update({ waitMsg: null, shots: [] });
+  await discardShot().catch(() => {});
 };
 
 let device = "";
@@ -353,7 +380,7 @@ export const analyzePerformance = async (sym: string, a: Answers, secs = 60) => 
     + `priority ${PRIO[a.prio]}. ${a.fg ? "With frame generation on, the measured FPS may include generated frames. " : ""}`
     + `The measurement lasted ${secs} s of normal play. Compare the measured FPS with the target.${db ? ` ${db}` : ""}`;
   notify("collecting", undefined, { time: fmtTime(secs) });
-  await submit({ question: line, audio: 0, shot: false, thumb: "", photo: "", extra, metrics: secs, proton: true, target: a.fps }, true);
+  await submit({ question: line, audio: 0, shots: [], extra, metrics: secs, proton: true, target: a.fps }, true);
 };
 
 const PRIO = { bat: "battery life", bal: "a balance of performance and battery", perf: "maximum performance" };
@@ -375,14 +402,14 @@ export const askSettings = async (a: Answers, withShot = false): Promise<boolean
   if (state.pending || state.shooting || state.recording) return false;
   const dev = await deviceName();
   const game = state.game;
-  const auto = withShot && !state.shot; // print tirado por este envio, não pelo botão Print
+  const auto = withShot && !state.shots.length; // print tirado por este envio, não pelo botão Print
   if (auto) {
     update({ shooting: true }); // bloqueia um segundo toque durante a espera
     Navigation.CloseSideMenus();
     await new Promise((r) => setTimeout(r, 600)); // dá tempo de o menu fechar antes do print
     if (!(await attachShot())) return false;
   }
-  const shot = withShot && state.shot;
+  const shot = withShot && state.shots.length > 0;
   const line = `⚙️ ${t("q5ask", { game, device: dev })} · ${a.res} · ${a.fps} fps${a.fg ? ` · ${t("fg")}` : ""}${a.fsr ? " · FSR 4 mod" : ""} · ${t(`p_${a.prio}`)}${shot ? " · 📷" : ""}`;
   const base = a.fg ? Math.round(a.fps / 2) : a.fps;
   const extra = `[Settings request. Game: ${game}. Device: ${dev}. Game render resolution: ${a.res}. Target FPS: ${a.fps}. `
@@ -396,17 +423,17 @@ export const askSettings = async (a: Answers, withShot = false): Promise<boolean
       : "")
     + "Recommend in-game graphics settings and the FPS limit, and ALWAYS state a suggested TDP in watts for the current power state in the Device line "
     + "(if plugged in, the device may allow a higher TDP: also give the on-battery value). Keep it short.]";
-  const mine = auto ? state.thumb : "";
+  const mine = state.shots;
   update({ waitShot: null });
-  await submit({ question: line, audio: 0, shot, thumb: state.thumb, photo: state.photo, extra, proton: true }, true);
-  if (auto && state.shot && !state.pending && state.thumb === mine) await removeShot();
+  await submit({ question: line, audio: 0, shots: shot ? mine : [], extra, proton: true }, true);
+  if (auto && !state.pending && state.shots === mine) await removeShot();
   return true;
 };
 
 export const clearChat = async () => {
   if (state.pending) return;
   await clearHistory(activeChat);
-  update({ exhausted: "", waitShot: null, messages: [], audio: 0, shot: false, thumb: "", photo: "", recording: false, quota: "" });
+  update({ exhausted: "", waitShot: null, messages: [], audio: 0, shots: [], waitMsg: null, recording: false, quota: "" });
   retry = null;
   fulls.clear();
   await Promise.all([discardShot(), dropAudio()].map((p) => p.catch(() => {})));

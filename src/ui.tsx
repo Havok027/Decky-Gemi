@@ -50,12 +50,14 @@ export function Skin({ children }: { children: ReactNode }) {
 }
 
 /** Indicador de print anexado: miniatura (ou câmera) com × para remover. */
-export function ShotChip({ thumb }: { thumb: string }) {
+export function ShotChip({ shots }: { shots: Array<{ thumb: string }> }) {
+  const thumb = shots[shots.length - 1]?.thumb;
   const drop = () => void removeShot();
   return (
     <Focusable className="px-chip px-focusable" onActivate={drop} onClick={drop} aria-label={t("remove")}>
       {thumb ? <img src={thumb} alt="" /> : <FaCamera />}
       <b>×</b>
+      {shots.length > 1 && <em>{shots.length}</em>}
     </Focusable>
   );
 }

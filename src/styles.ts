@@ -118,6 +118,8 @@ export const CSS_ALL = `
 .px-chip img { width: 100%; height: 100%; object-fit: cover; border-radius: 5px; }
 .px-chip b { position: absolute; top: -7px; left: -7px; width: 16px; height: 16px; border-radius: 50%; background: #fff; color: #111;
   font-size: 13px; line-height: 16px; text-align: center; }
+.px-chip em { position: absolute; bottom: -6px; right: -6px; min-width: 16px; height: 16px; border-radius: 8px; background: #2563eb;
+  color: #fff; font-size: 11px; font-style: normal; line-height: 16px; text-align: center; }
 .px-full .px-chip { position: relative; left: auto; top: auto; transform: none; flex: none; }
 .px-glass-scope .DialogButton.px-ok { background: #22b455 !important; border-color: #4ade80 !important; color: #fff !important;
   box-shadow: 0 0 10px rgba(34,197,94,.45) !important; }

@@ -8,7 +8,7 @@ import { pretty } from "./models";
 import Shortcuts from "./Shortcuts";
 import { GButton, MsgThumb } from "./ui";
 import SettingsModal from "./SettingsModal";
-import { chatKey, closeQuick, confirmSettings, copyText, listen, useChat } from "./useChat";
+import { chatKey, closeQuick, cancelWaiting, confirmSettings, copyText, listen, MAX_SHOTS, sendWaiting, toggleShot, useChat } from "./useChat";
 
 const systemText = (s: Msg["sys"]): string => {
   if (!s) return "";
@@ -19,17 +19,18 @@ const systemText = (s: Msg["sys"]): string => {
 };
 
 /** Balões do chat no menu rápido. O auto-scroll pausa se o usuário rolar para cima. */
-export default function ChatList({ messages, pending, pendingThumb = "", game = "", quick = false }: { messages: Msg[]; pending: string; pendingThumb?: string; game?: string; quick?: boolean }) {
+export default function ChatList({ messages, pending, pendingThumbs = [], game = "", quick = false }: { messages: Msg[]; pending: string; pendingThumbs?: string[]; game?: string; quick?: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const { quota, exhausted, waitShot, shooting } = useChat();
+  const { quota, exhausted, waitShot, waitMsg, shots, shooting } = useChat();
+  const queued = !!waitMsg && waitMsg.chat === chatKey();
   const waiting = !!waitShot && waitShot.chat === chatKey();
 
   useEffect(() => {
     if (pending || quick) stick.current = true;
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages, pending, quick, quota, exhausted, waiting]);
+  }, [messages, pending, quick, quota, exhausted, waiting, queued, shots.length]);
 
   const bubble = (key: string | number, msg: Msg, copy = false) => msg.role === "system" ? (
     <div key={key} className="px-msg system">
@@ -39,7 +40,7 @@ export default function ChatList({ messages, pending, pendingThumb = "", game = 
     <div key={key} className={`px-msg ${msg.role}`}>
       {msg.role === "model" && <FaRobot className="px-bot" />}
       <Focusable className="px-bubble px-focusable" onActivate={() => {}}>
-        {!!msg.thumb && <MsgThumb thumb={msg.thumb} />}
+        {(msg.thumbs ?? (msg.thumb ? [msg.thumb] : [])).map((src, i) => <MsgThumb key={i} thumb={src} />)}
         {msg.text}
         {copy && <GButton wide onClick={() => void copyText(msg.text)}>📋 {t("copy")}</GButton>}
         {!!msg.clip && <GButton wide onClick={() => void listen(msg.clip!)}>▶ {t("listen")}</GButton>}
@@ -60,9 +61,9 @@ export default function ChatList({ messages, pending, pendingThumb = "", game = 
       }}
     >
       <Focusable style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {!messages.length && !pending && !quick && !waiting && <div className="px-hint">{t("empty")}</div>}
+        {!messages.length && !pending && !quick && !waiting && !queued && <div className="px-hint">{t("empty")}</div>}
         {messages.map((m, i) => bubble(i, m, m.role === "model"))}
-        {!!pending && bubble("q", { role: "user", text: pending, thumb: pendingThumb || undefined })}
+        {!!pending && bubble("q", { role: "user", text: pending, thumbs: pendingThumbs })}
         {!!quota && !pending && <ModelPicker failed={quota} />}
         {!!exhausted && !pending && (
           <div className="px-msg system">
@@ -78,6 +79,17 @@ export default function ChatList({ messages, pending, pendingThumb = "", game = 
               {t("waitShot")}
               <GButton wide on disabled={shooting} onClick={() => void confirmSettings(true)}>📷 {t("okBtn")}</GButton>
               <GButton wide disabled={shooting} onClick={() => void confirmSettings(false)}>{t("noShot")}</GButton>
+            </div>
+          </div>
+        )}
+        {queued && !pending && (
+          <div className="px-msg system">
+            <div className="px-sys">
+              {waitMsg.q}
+              <br />{t("waitMore")}
+              <GButton wide disabled={shooting || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>📷 {t("morePrint")} ({shots.length}/{MAX_SHOTS})</GButton>
+              <GButton wide on disabled={shooting || !shots.length} onClick={() => void sendWaiting()}>{t("send")}</GButton>
+              <GButton wide onClick={() => void cancelWaiting()}>{t("cancelMsg")}</GButton>
             </div>
           </div>
         )}

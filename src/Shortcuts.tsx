@@ -5,7 +5,7 @@ import { GButton } from "./ui";
 import { LOCKED, useMessages } from "./messages";
 import { openPerformance } from "./Performance";
 import { openQuestionnaire } from "./Questionnaire";
-import { quickAsk, toggleQuick, toggleSpoiler, useChat } from "./useChat";
+import { queueMessage, quickAsk, toggleQuick, toggleSpoiler, useChat } from "./useChat";
 
 /** Instrução enviada à IA junto com o print (o chat mostra só a pergunta curta). */
 const HINT: Record<string, string> = {
@@ -17,7 +17,7 @@ const HINT: Record<string, string> = {
 };
 
 /** Para mensagens criadas ou alteradas pelo usuário (com e sem print). */
-const CUSTOM_HINT = "[Task: answer the user's question about the current game, using the attached screenshot if there is one.]";
+const CUSTOM_HINT = "[Task: answer the user's question about the current game, using the attached screenshots if there are any; with more than one, compare what they show.]";
 const TEXT_HINT = "[Task: answer the user's question about the current game.]";
 
 /** Atalhos com jogo aberto: pergunta em destaque e, abaixo, uma linha do que ela faz. */
@@ -37,7 +37,7 @@ export default function Shortcuts({ game, disabled, onPick }: { game: string; di
       <div className="px-quick-title"><FaGamepad /><span>{t("detected", { game })}</span></div>
       {list.map((m) => {
         const original = m.isDefault && !m.edited;
-        return item(m.id, `${m.icon} ${m.text}`, original ? t(`d${m.id}`) : "", () => void quickAsk(m.text, m.shot, original ? HINT[m.id] : m.shot ? CUSTOM_HINT : TEXT_HINT));
+        return item(m.id, `${m.icon} ${m.text}`, original ? t(`d${m.id}`) : "", () => void (!m.isDefault && m.shot ? queueMessage(m.text, CUSTOM_HINT) : quickAsk(m.text, m.shot, original ? HINT[m.id] : m.shot ? CUSTOM_HINT : TEXT_HINT)));
       })}
       {LOCKED.map(([n, icon]) => item(n, `${icon} ${t(`q${n}`)}`, t(`d${n}`), () => void (n === "5" ? openQuestionnaire() : openPerformance())))}
       <GButton on={spoiler} onClick={toggleSpoiler}>🙈 {t("spoiler")}: {t(spoiler ? "on" : "off")}</GButton>
