@@ -3,6 +3,7 @@ import { FaCamera } from "react-icons/fa";
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "./i18n";
 import { CSS_ALL } from "./styles";
+import { shotFull } from "./api";
 import { fullOf, removeShot } from "./useChat";
 
 interface BtnProps {
@@ -74,9 +75,16 @@ function ImageModal({ src, closeModal }: { src: string; closeModal?: () => void 
 
 /** Foto enviada no chat; tocar (ou A) abre a imagem maior. */
 export function MsgThumb({ thumb }: { thumb: string }) {
-  const open = () => showModal(<ImageModal src={fullOf(thumb)} />);
+  const open = async () => {
+    let src = fullOf(thumb);
+    if (src === thumb) { // fora da memória: busca a foto grande guardada no disco
+      const saved = await shotFull(thumb).catch(() => "");
+      if (saved) src = `data:image/jpeg;base64,${saved}`;
+    }
+    showModal(<ImageModal src={src} />);
+  };
   return (
-    <Focusable className="px-msg-thumb-btn px-focusable" onActivate={open} onClick={open}>
+    <Focusable className="px-msg-thumb-btn px-focusable" onActivate={() => void open()} onClick={() => void open()}>
       <img className="px-msg-thumb" src={thumb} alt="" />
     </Focusable>
   );

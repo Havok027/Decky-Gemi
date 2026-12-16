@@ -5,7 +5,7 @@ import { GButton } from "./ui";
 import { LOCKED, useMessages } from "./messages";
 import { openPerformance } from "./Performance";
 import { openQuestionnaire } from "./Questionnaire";
-import { queueMessage, quickAsk, toggleQuick, toggleSpoiler, useChat } from "./useChat";
+import { queueMessage, quickAsk, toggleMulti, toggleQuick, toggleSpoiler, useChat } from "./useChat";
 
 /** Instrução enviada à IA junto com o print (o chat mostra só a pergunta curta). */
 const HINT: Record<string, string> = {
@@ -22,7 +22,7 @@ const TEXT_HINT = "[Task: answer the user's question about the current game.]";
 
 /** Atalhos com jogo aberto: pergunta em destaque e, abaixo, uma linha do que ela faz. */
 export default function Shortcuts({ game, disabled, onPick }: { game: string; disabled?: boolean; onPick?: () => void }) {
-  const { spoiler } = useChat();
+  const { spoiler, multi, shots } = useChat();
   const list = useMessages();
   const item = (key: string, title: string, sub: string, run: () => void) => (
     <GButton key={key} wide disabled={disabled} onClick={() => { onPick?.(); run(); }}>
@@ -37,9 +37,14 @@ export default function Shortcuts({ game, disabled, onPick }: { game: string; di
       <div className="px-quick-title"><FaGamepad /><span>{t("detected", { game })}</span></div>
       {list.map((m) => {
         const original = m.isDefault && !m.edited;
-        return item(m.id, `${m.icon} ${m.text}`, original ? t(`d${m.id}`) : "", () => void (!m.isDefault && m.shot ? queueMessage(m.text, CUSTOM_HINT) : quickAsk(m.text, m.shot, original ? HINT[m.id] : m.shot ? CUSTOM_HINT : TEXT_HINT)));
+        return item(m.id, `${m.icon} ${m.text}`, original ? t(`d${m.id}`) : "", () => {
+        const hint = original ? HINT[m.id] : m.shot ? CUSTOM_HINT : TEXT_HINT;
+        // Modo vários prints (e nenhum print já anexado): espera no chat. Senão, envia direto.
+        void (m.shot && multi && !shots.length ? queueMessage(m.text, hint) : quickAsk(m.text, m.shot, hint));
+      });
       })}
       {LOCKED.map(([n, icon]) => item(n, `${icon} ${t(`q${n}`)}`, t(`d${n}`), () => void (n === "5" ? openQuestionnaire() : openPerformance())))}
+      <GButton on={multi} onClick={toggleMulti}>📷 {t("multiShot")}: {t(multi ? "on" : "off")}</GButton>
       <GButton on={spoiler} onClick={toggleSpoiler}>🙈 {t("spoiler")}: {t(spoiler ? "on" : "off")}</GButton>
     </Focusable>
   );

@@ -19,6 +19,7 @@ export const takeShot = callable<[], boolean>("take_shot");
 export const discardShot = callable<[], void>("discard_shot");
 export const playAudio = callable<[key: number], boolean>("play_audio");
 export const shotPreview = callable<[], string>("shot_preview");
+export const shotFull = callable<[thumb: string], string>("shot_full");
 export const cancelAsk = callable<[], void>("cancel_ask");
 export const getDevice = callable<[], string>("get_device");
 export const setStyle = callable<[string], void>("set_style");

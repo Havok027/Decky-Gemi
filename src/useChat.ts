@@ -9,6 +9,10 @@ import type { Answers, ModelInfo, Msg } from "./types";
 
 const SPOILER_KEY = "decky-sage-nospoil";
 const OLD_SPOILER_KEY = "decky-gemi-nospoil";
+const MULTI_KEY = "decky-sage-multishot";
+function loadMulti(): boolean {
+  try { return localStorage.getItem(MULTI_KEY) === "1"; } catch { return false; }
+}
 function loadSpoiler(): boolean {
   try { return (localStorage.getItem(SPOILER_KEY) ?? localStorage.getItem(OLD_SPOILER_KEY)) === "1"; } catch { return false; }
 }
@@ -16,7 +20,7 @@ function loadSpoiler(): boolean {
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
 export const MAX_SHOTS = 4;
 interface Shot { thumb: string; photo: string }
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shots: [] as Shot[], shooting: false, waitMsg: null as { q: string; hint: string; chat: string } | null, spoiler: loadSpoiler(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumbs: [] as string[], game: "", audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shots: [] as Shot[], shooting: false, waitMsg: null as { q: string; hint: string; chat: string } | null, spoiler: loadSpoiler(), multi: loadMulti(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumbs: [] as string[], game: "", audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -54,6 +58,11 @@ export const closeQuick = () => { if (state.quick) update({ quick: false }); };
 export const toggleSpoiler = () => {
   update({ spoiler: !state.spoiler });
   try { localStorage.setItem(SPOILER_KEY, state.spoiler ? "1" : "0"); } catch { /* sem armazenamento */ }
+};
+/** Vários prints: os atalhos com print esperam no chat para você juntar mais prints antes de enviar. */
+export const toggleMulti = () => {
+  update({ multi: !state.multi });
+  try { localStorage.setItem(MULTI_KEY, state.multi ? "1" : "0"); } catch { /* sem armazenamento */ }
 };
 export const toggleGame = () => { update({ useGame: !state.useGame }); syncChat(); };
 
@@ -271,7 +280,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
     out.shots.forEach((s) => remember(s.thumb, s.photo));
     update({
       messages: [...state.messages,
-        { role: "user", text: `${shot ? "📷 " : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: thumbs[0], thumbs: thumbs.length > 1 ? thumbs : undefined },
+        { role: "user", text: `${shot ? `📷${thumbs.length > 1 ? `×${thumbs.length}` : ""} ` : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: thumbs[0], thumbs: thumbs.length > 1 ? thumbs : undefined },
         ...(r.switched ? [{ role: "system" as const, text: "", sys: r.switched }] : []),
         { role: "model", text: r.text ?? "", sources: r.sources }],
       quota: "",
