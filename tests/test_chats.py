@@ -49,6 +49,28 @@ class ChatsTest(unittest.TestCase):
         self.assertLess(len(out), 5500)
         self.assertIn("Assistant:", out)
 
+    def test_history_size_per_ai(self):
+        m = load_main()
+        hist = [{"role": "user" if i % 2 == 0 else "model", "text": f"msg{i}"} for i in range(10)]
+        self.assertEqual(m.compact_history(hist, n=0), "")
+        self.assertEqual(m.compact_history(hist, n=4).count("msg"), 4)
+        self.assertIn("msg9", m.compact_history(hist, n=4))
+        self.assertNotIn("msg5", m.compact_history(hist, n=4))
+
+    def test_history_default_and_setter(self):
+        m = load_main()
+        p = m.Plugin()
+        run = asyncio.run
+        run(p.install_provider("groq"))
+        sizes = lambda: {x["id"]: x["history_n"] for x in run(p.get_state())["providers"]}
+        self.assertEqual(sizes(), {"google": 4, "openrouter": 4, "groq": 4})
+        run(p.set_history("groq", 2))
+        run(p.set_history("google", 99))
+        run(p.set_history("openrouter", 1))  # não instalada: ignorada
+        self.assertEqual(sizes()["groq"], 2)
+        self.assertEqual(sizes()["google"], 8)
+        self.assertEqual(sizes()["openrouter"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

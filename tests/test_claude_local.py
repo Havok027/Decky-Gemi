@@ -28,6 +28,16 @@ class CascadeTest(unittest.TestCase):
         self.assertEqual(reply["switched"]["provider"], "Groq")
         self.assertTrue(reply["switched"]["nosearch"])
 
+    def test_each_ai_gets_its_own_history(self):
+        hist = [{"role": "user" if i % 2 == 0 else "model", "text": f"msg{i}"} for i in range(8)]
+        self.plugin._save_chat(self.plugin._chats(), "", hist)
+        asyncio.run(self.plugin.set_history("groq", 2))
+        groq = mock.Mock(return_value={"text": "ok", "sources": []})
+        self.ask(mock.Mock(side_effect=http(429)), groq)
+        sent = groq.call_args[0][2][0]["parts"][0]["text"]
+        self.assertEqual(sent.count("msg"), 2)
+        self.assertIn("msg7", sent)
+
     def test_exhausted(self):
         reply = self.ask(mock.Mock(side_effect=http(503)), mock.Mock(side_effect=http(429)))
         self.assertEqual((reply["error"], reply["who"]), ("EXHAUSTED", "Gemini, Groq"))

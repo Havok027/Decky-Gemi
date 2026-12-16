@@ -45,6 +45,20 @@ class ProviderTest(unittest.TestCase):
             {"text": "isto?"}, {"inlineData": {"mimeType": "image/png", "data": "AA"}}]}], "s")
         self.assertEqual(out[1]["content"][1]["image_url"]["url"], "data:image/png;base64,AA")
 
+    def test_openrouter_order(self):
+        load_main()
+        import openrouter as o
+
+        live = ["x/novo:free", "google/gemma-4-31b-it:free", "openrouter/free", "nvidia/nemotron-3.5-super-vl:free"]
+        self.assertEqual(o.ranked(live), ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "x/novo:free"])
+        o.CACHE.update(at=9e12, ids=live)
+        self.assertEqual(o.options()[-1], ("openrouter/free", "auto"))
+        self.assertEqual(o.options()[0][1], "best")
+        self.assertEqual(o.queue(o.DEFAULT_MODEL)[-1], "openrouter/free")
+        self.assertEqual(o.queue("openrouter/free")[0], "openrouter/free")
+        self.assertEqual(o.queue("google/gemma-4-31b-it:free")[0], "google/gemma-4-31b-it:free")
+        o.CACHE.update(at=0.0, ids=[])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,7 +2,7 @@ import { FileSelectionType, openFilePicker } from "@decky/api";
 import { ConfirmModal, DropdownItem, Focusable, ModalRoot, Navigation, PanelSection, PanelSectionRow, showModal, TextField } from "@decky/ui";
 import { useEffect, useState } from "react";
 import ProviderBar from "./ProviderBar";
-import { importKey, moveProvider, setEnabled, setKey, setAutoswitch, setModel, setSearch, setStyle, testKey } from "./api";
+import { importKey, moveProvider, setEnabled, setKey, setAutoswitch, setHistory, setModel, setSearch, setStyle, testKey } from "./api";
 import { lang, t } from "./i18n";
 import { GButton, Skin } from "./ui";
 import { modelLabel } from "./models";
@@ -135,6 +135,17 @@ export default function Settings() {
           onChange={(o) => { setModelName(o.data); setStatus(null); void setModel(o.data); }}
         />
       </PanelSectionRow>
+      {current && (
+        <PanelSectionRow>
+          <div style={{ width: "100%" }}>
+            <div className="px-label">{t("hist")}: {current.history_n === 0 ? t("histNone") : current.history_n}</div>
+            <Focusable className="px-btnrow g2" {...({ "flow-children": "horizontal" } as any)}>
+              <GButton label="−" disabled={current.history_n <= 0} onClick={() => void setHistory(current.id, current.history_n - 1).then(load)}>−</GButton>
+              <GButton label="+" disabled={current.history_n >= 8} onClick={() => void setHistory(current.id, current.history_n + 1).then(load)}>+</GButton>
+            </Focusable>
+          </div>
+        </PanelSectionRow>
+      )}
       {current && provider !== "google" && row(t("aiUninstall", { name: current.name }), () => uninstall(current, reload))}
       {providers.filter((p) => p.installed).length > 1 && (
         <PanelSectionRow>
