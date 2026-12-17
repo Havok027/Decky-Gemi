@@ -63,7 +63,7 @@ class ChatsTest(unittest.TestCase):
         run = asyncio.run
         run(p.install_provider("groq"))
         sizes = lambda: {x["id"]: x["history_n"] for x in run(p.get_state())["providers"]}
-        self.assertEqual(sizes(), {"google": 4, "openrouter": 4, "groq": 4})
+        self.assertEqual(sizes(), {"google": 4, "openrouter": 4, "groq": 4, "orcarouter": 4})
         run(p.set_history("groq", 2))
         run(p.set_history("google", 99))
         run(p.set_history("openrouter", 1))  # não instalada: ignorada
