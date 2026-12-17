@@ -2,7 +2,7 @@
 
 [Português](README.md) · [English](README.en.md) · [Español](README.es.md)
 
-Assistente de IA para jogos no SteamOS, feito para o Decky Loader. Funciona com Gemini, OpenRouter e Groq, com troca automática entre eles.
+Assistente de IA para jogos no SteamOS, feito para o Decky Loader. Funciona com Gemini, OpenRouter, Groq e OrcaRouter, com troca automática entre eles.
 
 > O Decky-Sage era o Decky-Gemi. Na primeira execução ele copia chave, configurações e histórico da pasta antiga.
 
@@ -21,7 +21,7 @@ As fotos foram tiradas na fase Decky-Gemi, antes da troca de nome.
 
 - Chat no menu rápido e em tela cheia, com o jogo aberto em destaque no topo.
 - **Um chat por jogo**: ao abrir um jogo, o chat dele abre sozinho; ao voltar, a conversa continua de onde parou, até você tocar em Limpar. Sem jogo aberto, vale o chat geral. A IA recebe só um resumo curto das últimas mensagens, para gastar menos cota.
-- Perguntas por texto, por **áudio** (gravação via PipeWire/PulseAudio) e com **print** da tela anexado, que é apagado do aparelho depois do envio.
+- Perguntas por texto, por **áudio** (gravação via PipeWire/PulseAudio; sem Gemini, o Whisper da Groq transcreve) e com **print** da tela anexado, que é apagado do aparelho depois do envio.
 - Atalhos de jogo, que tiram o print sozinhos: O que é isso na tela, e o que ela faz?, Como isto funciona?, Para onde vou agora?, Como vencer isto?, Qual o próximo objetivo?
 - Toda pergunta informa o aparelho real à IA (nome, SteamOS, tela e RAM), então as respostas servem para o seu modelo, não só para o Steam Deck.
 - **Melhores configurações**: questionário por jogo (resolução, FPS alvo de 30 a 120, framegen, FSR 4 mod, prioridade) com TDP sugerido na resposta.
@@ -51,7 +51,63 @@ No plano grátis o Google pode usar o conteúdo das perguntas para melhorar os p
 
 ## IAs extras e fallback
 
-No **+** das Configurações, adicione OpenRouter e Groq (chave digitada ou `.ini` com `OPENROUTER_API_KEY` / `GROQ_API_KEY`). Sem cota, erro ou demora, o plugin passa para a próxima, na ordem definida em **Ordem de fallback**. Áudio e Busca Google só no Gemini; Groq é somente texto. Nos planos grátis, perguntas e prints podem ser registrados ou usados pelos modelos.
+No **+** das Configurações, adicione OpenRouter, Groq e OrcaRouter (chave digitada ou `.ini` com `OPENROUTER_API_KEY` / `GROQ_API_KEY` / `ORCAROUTER_API_KEY`). Sem cota, erro ou demora, o plugin passa para a próxima, na ordem definida em **Ordem de fallback**. A Busca Google só existe no Gemini. Nos planos grátis, perguntas e prints podem ser registrados ou usados pelos modelos.
+
+### Modelos e modalidades
+
+| IA | Modelo | Áudio | Print | Texto | Observação |
+|---|---|:-:|:-:|:-:|---|
+| Gemini | gemini-3.8-flash (padrão), 3.7-flash, 3.6-flash, 3.5-flash | ✅ | ✅ | ✅ | ⭐ melhores para jogos |
+| Gemini | gemini-3.5-flash-lite, 3.1-flash-lite | ✅ | ✅ | ✅ | ⚡ leves |
+| Gemini | gemini-2.5-flash, 2.5-flash-lite | ✅ | ✅ | ✅ | 🕘 antigos |
+| OpenRouter | nvidia/nemotron-3.5-super-vl:free (padrão) | ❌ | ✅ | ✅ | grátis |
+| OpenRouter | google/gemma-4-31b-it:free, gemma-4-26b-a4b-it:free | ❌ | ✅ | ✅ | grátis |
+| OpenRouter | nvidia/nemotron-3-nano-omni:free | ❌ | ✅ | ✅ | grátis, reserva multimodal leve |
+| OpenRouter | nvidia/nemotron-3-ultra:free | ❌ | ❌ | ✅ | 📝 grátis, raciocínio em várias etapas (builds, logs, transcrições) |
+| OpenRouter | z-ai/glm-5.3:free | ❌ | ❌ | ✅ | 📝 grátis, texto com contexto acima de 1M |
+| OpenRouter | DeepSeek e Kimi `:free` listados pela API (ex.: variantes grátis só de texto ou com visão) | ❌ | conforme a API | ✅ | grátis; entram sozinhos se o OpenRouter listar uma variante `:free` |
+| OrcaRouter | deepseek/deepseek-v4.1-flash-1214-free, deepseek-v4.1-flash-free | ❌ | ✅ | ✅ | grátis, DeepSeek V4.1 Flash com visão nativa; cota pequena |
+| OrcaRouter | z-ai/glm-5.3-flash-free | ❌ | ❌ | ✅ | 📝 grátis, só texto |
+| OpenRouter | openrouter/free | ❌ | ✅ | ✅ | 🎲 roteador aleatório de modelos grátis, sempre por último |
+| Groq | openai/gpt-oss-120b (padrão), gpt-oss-20b, qwen/qwen3.8-27b | ❌ | ❌ | ✅ | chat só texto |
+| Groq | whisper-large-v3-turbo | STT | ❌ | ❌ | grátis, transcreve áudio em texto; não aparece no seletor de modelos |
+
+- **Só grátis:** o OpenRouter usa apenas modelos `:free`. **Kimi K3 e DeepSeek V4.1 Flash não têm variante grátis no OpenRouter** (são cobrados por token), por isso não estão na lista. Se o OpenRouter passar a listar uma variante `:free` de DeepSeek ou Kimi, ela entra sozinha na lista e no fallback. Enquanto isso, o `openrouter/free` pode sortear um deles.
+- Além da lista fixa, o OpenRouter acrescenta modelos `:free` com visão listados pela API (cache de 6 h).
+
+### Ordem do fallback (do melhor para o pior)
+
+É a ordem padrão; a ordem das IAs muda em **Ordem de fallback** nas Configurações. Cada IA tenta seus modelos nesta sequência e só então passa para a próxima.
+
+**Pergunta com print (visão)**
+1. Gemini: 3.8-flash → 3.7-flash → 3.6-flash → 3.5-flash → 3.5-flash-lite → 3.1-flash-lite → 2.5-flash → 2.5-flash-lite
+2. OpenRouter: nemotron-3.5-super-vl → gemma-4-31b → gemma-4-26b → nemotron-3-nano-omni → outros `:free` com visão da API → openrouter/free
+3. OrcaRouter: deepseek-v4.1-flash-1214-free → deepseek-v4.1-flash-free
+
+**Pergunta só de texto**
+1. Gemini (mesma ordem acima)
+2. OpenRouter: nemotron-3.5-super-vl → nemotron-3-ultra → glm-5.3 → DeepSeek/Kimi `:free` da API (se houver) → gemma-4-31b → gemma-4-26b → openrouter/free
+3. Groq: gpt-oss-120b → gpt-oss-20b → qwen3.8-27b
+4. OrcaRouter: deepseek-v4.1-flash-1214-free → deepseek-v4.1-flash-free → glm-5.3-flash-free
+
+**Áudio**
+1. Gemini (de 3.8-flash até 2.5-flash-lite), com o áudio bruto.
+2. Sem Gemini ou sem cota: Whisper (Groq) transcreve e a pergunta segue pela lista de texto.
+
+O OrcaRouter fica por último de propósito: no plano grátis de quem nunca pagou, a cota diária é pequena, há um limite de tamanho por pedido (prints e histórico longo podem ser recusados, e o plugin pula para a próxima IA) e a conta precisa ter um GitHub antigo vinculado. O Kimi K3 não entrou: não achei rota grátis estável para ele (OpenRouter cobra; os gateways que o oferecem de graça são promoções ou testes de uso único).
+
+### Roteamento por modalidade
+
+| Pergunta | Quem responde |
+|---|---|
+| **Áudio** | Só o **Gemini** recebe o áudio bruto (de gemini-3.8-flash até gemini-2.5-flash-lite). |
+| **Áudio sem Gemini** (sem chave ou sem cota) | O **Whisper** (`whisper-large-v3-turbo`, Groq) transcreve, e o texto segue para os modelos de texto/visão (Groq, OpenRouter). Precisa da chave da Groq ativa. |
+| **Print** | Só modelos com visão: Gemini, nemotron-3.5-super-vl, gemma, nemotron-3-nano-omni e outros `:free` com visão da API. Os modelos só de texto são pulados. |
+| **Texto** | Todos: Gemini, OpenRouter (inclusive nemotron-3-ultra, glm-5.3 e DeepSeek/Kimi grátis, se listados) e Groq. |
+
+Regra fixa: **áudio bruto nunca é enviado a modelo sem suporte nativo a áudio** (OpenRouter, incluindo DeepSeek e Kimi, e os modelos de texto da Groq). Eles só recebem a transcrição em texto, e uma proteção em `openai_compat.py` descarta qualquer áudio que chegasse a essas IAs. Com a troca automática desligada e sem Gemini selecionado, o áudio também passa pelo Whisper.
+
+A API da OpenAI não tem plano grátis, por isso não é usada.
 
 ## MangoHud na análise de desempenho
 
@@ -77,10 +133,11 @@ O FPS real vem do log do MangoHud, então ele é obrigatório para analisar. Se 
 - [x] Configurações salvas por jogo
 - [x] FPS e 1% low pelo log do MangoHud na análise de desempenho
 - [x] Achados objetivos, ajustes sugeridos e resumo do ProtonDB
+- [x] Transcrição de áudio (Whisper na Groq) para as IAs sem entrada de áudio
+- [x] nemotron e glm grátis no OpenRouter, DeepSeek/Kimi grátis quando listados, com roteamento por modalidade
+- [x] OrcaRouter com DeepSeek V4.1 Flash grátis (texto e print)
 
 **Próximos passos**
-- [ ] Provedores compatíveis com a API da OpenAI, com opções de plano grátis a confirmar
-- [ ] Transcrição de áudio para provedores sem entrada de áudio
 - [ ] Publicação na loja do Decky
 
 **Ideias**

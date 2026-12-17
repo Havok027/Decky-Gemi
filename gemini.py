@@ -19,7 +19,7 @@ def options() -> list:
     return MODELS
 
 
-def queue(pref: str) -> list:
+def queue(pref: str, image: bool = False) -> list:
     return list(dict.fromkeys([pref, *(m for m, _ in MODELS)]))
 
 

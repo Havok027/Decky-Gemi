@@ -4,6 +4,7 @@ from typing import Any, Dict, List, NamedTuple
 import gemini
 import groq
 import openrouter
+import orcarouter
 
 
 class Provider(NamedTuple):
@@ -40,12 +41,18 @@ PROVIDERS: Dict[str, Provider] = {p.id: p for p in (
              steps("Google AI Studio", "Create API key"), vision=True, audio=True, search=True),
     Provider("openrouter", "OpenRouter", "OpenRouter", openrouter, "OPENROUTER_API_KEY", "OPENROUTER_MODEL",
              "https://openrouter.ai/settings/keys",
-             {"pt": "Texto e print, só modelos grátis.", "en": "Text and screenshots, free models only.", "es": "Texto y capturas, solo modelos gratis."},
+             {"pt": "Texto e print, só modelos grátis. Sem áudio.", "en": "Text and screenshots, free models only. No audio.", "es": "Texto y capturas, solo modelos gratis. Sin audio."},
              steps("OpenRouter", "Create Key"), vision=True),
     Provider("groq", "Groq", "Groq", groq, "GROQ_API_KEY", "GROQ_MODEL",
              "https://console.groq.com/keys",
-             {"pt": "Somente texto, resposta muito rápida.", "en": "Text only, very fast replies.", "es": "Solo texto, respuesta muy rápida."},
+             {"pt": "Texto, resposta muito rápida. Transcreve áudio (Whisper).", "en": "Text, very fast replies. Transcribes audio (Whisper).", "es": "Texto, respuesta muy rápida. Transcribe audio (Whisper)."},
              steps("Groq Console", "Create API Key")),
+    Provider("orcarouter", "OrcaRouter", "OrcaRouter", orcarouter, "ORCAROUTER_API_KEY", "ORCAROUTER_MODEL",
+             "https://www.orcarouter.ai/register",
+             {"pt": "DeepSeek V4.1 Flash grátis (texto e print). Cota pequena, por isso fica por último.",
+              "en": "Free DeepSeek V4.1 Flash (text and screenshots). Small quota, so it goes last.",
+              "es": "DeepSeek V4.1 Flash gratis (texto y capturas). Cuota pequeña, por eso va al final."},
+             steps("OrcaRouter", "Get API key"), vision=True),
 )}
 
 

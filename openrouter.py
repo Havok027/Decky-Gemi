@@ -1,4 +1,6 @@
-"""OpenRouter: só modelos gratuitos. A lista com visão vem da API pública (cache de 6 h)."""
+"""OpenRouter: só modelos gratuitos (`:free`). A lista com visão, e os modelos de texto DeepSeek/Kimi grátis, vêm da API pública (cache de 6 h).
+
+Modalidades: print + texto (STATIC e os da API com visão) ou só texto (TEXT). Nenhum modelo daqui recebe áudio bruto."""
 import time
 from typing import Any, Dict, List
 
@@ -7,39 +9,68 @@ from openai_compat import dead_until, error_code  # noqa: F401
 
 BASE = "https://openrouter.ai/api/v1"
 FREE = "openrouter/free"  # roteador que sorteia um modelo grátis: imprevisível, fica por último
-STATIC = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"]  # do melhor para o pior
+STATIC = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free",
+          "nvidia/nemotron-3-nano-omni:free"]  # grátis com print, do melhor para o pior (o omni é o reserva leve)
+TEXT = ["nvidia/nemotron-3-ultra:free", "z-ai/glm-5.3:free"]  # grátis, só texto: builds, logs e transcrições
+WANTED = ("deepseek", "kimi")  # famílias pedidas: entram sozinhas se a API listar uma variante `:free`
 DEFAULT_MODEL = STATIC[0]
-MODELS = [(m, "best" if i == 0 else "fast") for i, m in enumerate(STATIC)] + [(FREE, "auto")]
-CACHE: Dict[str, Any] = {"at": 0.0, "ids": []}
+MODELS = ([(m, "best" if i == 0 else "fast") for i, m in enumerate(STATIC)] + [(m, "text") for m in TEXT]
+          + [(FREE, "auto")])
+CACHE: Dict[str, Any] = {"at": 0.0, "ids": [], "text": []}
+
+
+def _free(m: Dict[str, Any]) -> bool:
+    mid = m.get("id", "")
+    return mid.endswith(":free") and not any(x in mid for x in ("safety", "guard"))
 
 
 def free_vision(data: Dict[str, Any]) -> List[str]:
     return [m["id"] for m in data.get("data", [])
-            if m.get("id", "").endswith(":free") and not any(x in m["id"] for x in ("safety", "guard"))
-            and "image" in (m.get("architecture") or {}).get("input_modalities", [])]
+            if _free(m) and "image" in (m.get("architecture") or {}).get("input_modalities", [])]
+
+
+def free_text(data: Dict[str, Any]) -> List[str]:
+    """Grátis só texto das famílias DeepSeek e Kimi."""
+    return [m["id"] for m in data.get("data", [])
+            if _free(m) and "image" not in (m.get("architecture") or {}).get("input_modalities", [])
+            and any(w in m["id"].lower() for w in WANTED)]
 
 
 def ranked(ids: List[str]) -> List[str]:
     """Conhecidos na ordem de prioridade, depois os novos na ordem da API. O roteador sorteador nunca entra aqui."""
-    return [m for m in STATIC if m in ids] + [m for m in ids if m not in STATIC and m != FREE]
+    return [m for m in STATIC if m in ids] + [m for m in ids if m not in STATIC and m not in TEXT and m != FREE]
+
+
+def texts() -> List[str]:
+    return TEXT + [m for m in CACHE["text"] if m not in TEXT and m not in CACHE["ids"]]
 
 
 def options() -> list:
     ids = ranked(CACHE["ids"])
-    return [(m, "best" if i == 0 else "fast") for i, m in enumerate(ids)] + [(FREE, "auto")] if ids else MODELS
+    if not ids:
+        return MODELS + [(m, "text") for m in texts() if m not in TEXT]
+    return [(m, "best" if i == 0 else "fast") for i, m in enumerate(ids)] + [(m, "text") for m in texts()] + [(FREE, "auto")]
 
 
-def queue(pref: str) -> List[str]:
+def sees_images(model: str) -> bool:
+    return model in STATIC or model in CACHE["ids"] or model == FREE
+
+
+def queue(pref: str, image: bool = False) -> List[str]:
+    """Com print, só modelos com visão. Sem print, os de só texto entram logo depois do melhor com visão."""
     if time.time() - CACHE["at"] > 6 * 3600:
         try:
-            CACHE["ids"] = free_vision(openai_compat.request(BASE + "/models", "", timeout=8))
+            data = openai_compat.request(BASE + "/models", "", timeout=8)
+            CACHE["ids"], CACHE["text"] = free_vision(data), free_text(data)
             CACHE["at"] = time.time()
         except (OSError, ValueError, KeyError, TypeError):
             CACHE["at"] = time.time() - 6 * 3600 + 300  # falhou: usa a lista fixa e tenta em 5 min
-    rest = ranked(CACHE["ids"]) or list(STATIC)
+    seen = ranked(CACHE["ids"]) or list(STATIC)
+    rest = seen if image else seen[:1] + texts() + seen[1:]
     if pref == FREE:  # escolha manual do usuário: vale primeiro
         return [FREE, *rest[:4]]
-    return list(dict.fromkeys([pref, *rest]))[:4] + [FREE]
+    first = [pref] if sees_images(pref) or not image else []
+    return list(dict.fromkeys([*first, *rest]))[:4 if image else 5] + [FREE]
 
 
 def call(key: str, model: str, contents: list, search: bool, tokens: int, system: str, timeout: float = 30) -> Dict[str, Any]:

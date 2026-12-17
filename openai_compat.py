@@ -17,6 +17,8 @@ def messages(contents: list, system: str) -> List[Dict[str, Any]]:
         text, images = [], []
         for part in item.get("parts", []):
             blob = part.get("inlineData")
+            if blob and blob["mimeType"].startswith("audio/"):
+                continue  # áudio bruto nunca sai por aqui: só o Gemini o recebe; os demais recebem a transcrição em texto
             if blob and blob["mimeType"].startswith("image/"):
                 images.append({"type": "image_url", "image_url": {"url": f"data:{blob['mimeType']};base64,{blob['data']}"}})
             elif part.get("text"):
@@ -45,6 +47,13 @@ def chat(url: str, key: str, body: dict, timeout: float) -> Dict[str, Any]:
                                      io.BytesIO(json.dumps(error).encode()))
     text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     return {"text": re.sub(r"<think>.*?(</think>|$)", "", text, flags=re.S).strip(), "sources": []}
+
+
+def read_body(err: urllib.error.HTTPError) -> str:
+    try:
+        return err.read().decode("utf-8", "replace")
+    except (OSError, ValueError, AttributeError):
+        return ""
 
 
 def error_code(status: int, body: str) -> str:

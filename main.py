@@ -118,6 +118,9 @@ TEXT_TIMEOUT, IMAGE_TIMEOUT = 30, 45
 SKIP = (402, 404, 413, 429, 500, 502, 503, 529)  # salta na hora para o próximo, sem esperar
 
 
+AUDIO_Q = "Answer what is asked in the attached audio."
+
+
 def _timed_out(err: BaseException) -> bool:
     reason = getattr(err, "reason", err)
     return isinstance(reason, (TimeoutError, socket.timeout, asyncio.TimeoutError))
@@ -141,7 +144,7 @@ def chain(cfg: Dict[str, Any], audio: bool, image: bool) -> List[tuple]:
         prov = providers.PROVIDERS[pid]
         if (audio and not prov.audio) or (image and not prov.vision):
             continue
-        out += [(prov, m) for m in prov.module.queue(providers.model_of(cfg, prov))]
+        out += [(prov, m) for m in prov.module.queue(providers.model_of(cfg, prov), image)]
     return out
 
 
@@ -305,7 +308,7 @@ class Plugin:
         return {"has_key": bool(providers.settings(cfg, prov).get("key")), "ready": bool(usable),
                 "search": cfg.get("search", False), "model": providers.model_of(cfg, prov), "style": cfg.get("style", "normal"),
                 "models": [{"id": m, "group": g} for m, g in prov.module.options()], "autoswitch": auto,
-                "provider": prov.id, "audio_ok": "google" in usable if auto else prov.audio,
+                "provider": prov.id, "audio_ok": ("google" in usable or "groq" in usable) if auto else (prov.audio or "groq" in usable),
                 "providers": [{**providers.public(providers.PROVIDERS[p]), "installed": p in have, "enabled": p not in off,
                                "has_key": bool(providers.settings(dict(cfg), providers.PROVIDERS[p]).get("key")),
                                "history_n": hist_n(cfg, providers.PROVIDERS[p])} for p in listed],
@@ -443,6 +446,26 @@ class Plugin:
             return "NET"
         return ""
 
+    async def _transcribe(self, cfg: Dict[str, Any], clip: bytes, parts: list) -> bool:
+        """Whisper (Groq) vira o áudio em texto dentro da própria pergunta. Falso se não houver Groq ativo ou se falhar."""
+        if "groq" not in ready(cfg):
+            return False
+        prov = providers.PROVIDERS["groq"]
+        try:
+            text = await asyncio.wait_for(asyncio.to_thread(prov.module.transcribe, providers.settings(cfg, prov)["key"], clip, 30), 35)
+        except (urllib.error.URLError, OSError, ValueError, asyncio.TimeoutError) as err:
+            decky.logger.warning(f"Whisper: {err!r}")
+            return False
+        if not text:
+            return False
+        for i, part in enumerate(parts):
+            blob = part.get("inlineData")
+            if blob and blob["mimeType"].startswith("audio/"):
+                parts[i] = {"text": f"[Transcription of the user's voice message (speech-to-text, may contain errors): {text[:4000]}]"}
+            elif part.get("text") == AUDIO_Q:
+                parts[i] = {"text": "Answer what is asked in the transcription of the user's voice message."}
+        return True
+
     async def clear_history(self, chat: str = "") -> None:
         if self._recorder:
             self._recorder.clips.clear()
@@ -469,7 +492,7 @@ class Plugin:
         history = chats.get(chat, [])
         contents: List[Dict[str, Any]] = []  # o histórico vai resumido dentro da própria pergunta
         clip = self._recorder.wav() if audio and self._recorder and self._recorder.pcm else b""
-        parts = [{"text": question or "Answer what is asked in the attached audio."}]
+        parts = [{"text": question or AUDIO_Q}]
         if clip:
             parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(clip).decode()}})
         directive, tokens = STYLES.get(cfg.get("style", "normal"), ("", 1024))
@@ -517,71 +540,86 @@ class Plugin:
             parts.append({"inlineData": {"mimeType": mime, "data": data}})
         decky.logger.info(f"ask: {total} print(s) enviados")
         contents.append({"role": "user", "parts": parts})
-        queue = await asyncio.to_thread(chain, cfg, bool(clip), bool(image))
+        voice = bool(clip)  # áudio bruto ainda anexado: só o Gemini o recebe
+        queue = await asyncio.to_thread(chain, cfg, voice, bool(image))
+        if voice and not queue and await self._transcribe(cfg, clip, parts):
+            voice = False  # sem Gemini disponível: o Whisper (Groq) transcreve e o texto segue para os demais
+            queue = await asyncio.to_thread(chain, cfg, False, bool(image))
         if not queue:
-            return {"error": "NOAUDIO" if clip else "NOVISION" if image else "NO_KEY"}
+            return {"error": "NOAUDIO" if voice else "NOVISION" if image else "NO_KEY"}
         search = cfg.get("search", False)
         auto = cfg.get("autoswitch", True)
         first_prov, first = queue[0]
-        alive = [(p, m) for p, m in queue if DEAD.get(f"{p.id}:{m}", 0) <= time.time()] or queue[:1]
-        deadline = time.monotonic() + TOTAL_TIMEOUT
         reply: Dict[str, Any] = {}
         failed: List[tuple] = []
-        bad: set = set()  # IAs com chave recusada nesta pergunta
-        for prov, model in alive:
-            if gen != GEN["n"]:
-                return {"error": "CANCELLED"}
-            left = deadline - time.monotonic()
-            if prov.id in bad or left < 3:
-                continue
-            limit = min(IMAGE_TIMEOUT if image else TEXT_TIMEOUT, left)
-            key = providers.settings(cfg, prov)["key"]
-            use_search = search and prov.search
+        for stage in (0, 1):
+            alive = [(p, m) for p, m in queue if DEAD.get(f"{p.id}:{m}", 0) <= time.time()] or queue[:1]
+            deadline = time.monotonic() + TOTAL_TIMEOUT
+            reply, failed = {}, []
+            bad: set = set()  # IAs com chave recusada nesta pergunta
+            for prov, model in alive:
+                if gen != GEN["n"]:
+                    return {"error": "CANCELLED"}
+                left = deadline - time.monotonic()
+                if prov.id in bad or left < 3:
+                    continue
+                limit = min(IMAGE_TIMEOUT if image else TEXT_TIMEOUT, left)
+                key = providers.settings(cfg, prov)["key"]
+                use_search = search and prov.search
 
-            summary = compact_history(history, n=hist_n(cfg, prov))  # cada IA recebe o histórico do tamanho que escolheu
-            payload = [{"role": "user", "parts": [{"text": summary}, *contents[0]["parts"]]}] if summary else contents
+                summary = compact_history(history, n=hist_n(cfg, prov))  # cada IA recebe o histórico do tamanho que escolheu
+                payload = [{"role": "user", "parts": [{"text": summary}, *contents[0]["parts"]]}] if summary else contents
 
-            async def attempt(with_search: bool) -> Dict[str, Any]:
-                task = asyncio.to_thread(prov.module.call, key, model, payload, with_search, tokens, SYSTEM, limit)
-                return await asyncio.wait_for(task, limit)
+                async def attempt(with_search: bool) -> Dict[str, Any]:
+                    task = asyncio.to_thread(prov.module.call, key, model, payload, with_search, tokens, SYSTEM, limit)
+                    return await asyncio.wait_for(task, limit)
 
-            try:
                 try:
-                    reply = await attempt(use_search)
+                    try:
+                        reply = await attempt(use_search)
+                    except urllib.error.HTTPError as err:
+                        if not (use_search and prov.module.search_blocked(err.code, error_body(err))):
+                            raise
+                        reply = await attempt(False)  # busca fora do plano: responde sem ela, avisa e desliga
+                        reply["notice"] = "SEARCH"
+                        await self.set_search(False)
+                    if reply["text"]:
+                        break
+                    failed.append((prov, model, "EMPTY", 0))
                 except urllib.error.HTTPError as err:
-                    if not (use_search and prov.module.search_blocked(err.code, error_body(err))):
-                        raise
-                    reply = await attempt(False)  # busca fora do plano: responde sem ela, avisa e desliga
-                    reply["notice"] = "SEARCH"
-                    await self.set_search(False)
-                if reply["text"]:
+                    code, body = err.code, error_body(err)
+                    name = prov.module.error_code(code, body)
+                    decky.logger.warning(f"{prov.name} {model}: HTTP {code} {body[:200]}")
+                    failed.append((prov, model, name, code))
+                    if code in SKIP:
+                        if code in (429, 402):
+                            DEAD[f"{prov.id}:{model}"] = prov.module.dead_until(body, time.time())
+                        else:
+                            DEAD[f"{prov.id}:{model}"] = float("inf") if code == 404 else time.time() + 180
+                    elif prov is first_prov:
+                        break  # chave ou pedido recusado na IA principal: mostra o erro
+                    elif name == "BAD_KEY":
+                        bad.add(prov.id)
+                except (asyncio.TimeoutError, urllib.error.URLError, OSError) as err:
+                    decky.logger.warning(f"{prov.name} {model}: {err!r}")
+                    if not _timed_out(err):
+                        failed.append((prov, model, "NET", 0))
+                        break
+                    DEAD[f"{prov.id}:{model}"] = time.time() + 180
+                    failed.append((prov, model, "TIMEOUT", 0))
+                except ValueError:
+                    failed.append((prov, model, "ERR", 0))
+                reply = {}
+                if not auto:
                     break
-                failed.append((prov, model, "EMPTY", 0))
-            except urllib.error.HTTPError as err:
-                code, body = err.code, error_body(err)
-                name = prov.module.error_code(code, body)
-                decky.logger.warning(f"{prov.name} {model}: HTTP {code} {body[:200]}")
-                failed.append((prov, model, name, code))
-                if code in SKIP:
-                    if code in (429, 402):
-                        DEAD[f"{prov.id}:{model}"] = prov.module.dead_until(body, time.time())
-                    else:
-                        DEAD[f"{prov.id}:{model}"] = float("inf") if code == 404 else time.time() + 180
-                elif prov is first_prov:
-                    break  # chave ou pedido recusado na IA principal: mostra o erro
-                elif name == "BAD_KEY":
-                    bad.add(prov.id)
-            except (asyncio.TimeoutError, urllib.error.URLError, OSError) as err:
-                decky.logger.warning(f"{prov.name} {model}: {err!r}")
-                if not _timed_out(err):
-                    failed.append((prov, model, "NET", 0))
-                    break
-                DEAD[f"{prov.id}:{model}"] = time.time() + 180
-                failed.append((prov, model, "TIMEOUT", 0))
-            except ValueError:
-                failed.append((prov, model, "ERR", 0))
-            reply = {}
-            if not auto:
+            if reply.get("text") or stage or not voice or not auto or gen != GEN["n"]:
+                break
+            # Gemini sem cota ou fora do ar: o Whisper (Groq) transcreve e o texto segue para os modelos de texto
+            if not await self._transcribe(cfg, clip, parts):
+                break
+            voice = False
+            queue = await asyncio.to_thread(chain, cfg, False, bool(image))
+            if not queue:
                 break
         if gen != GEN["n"]:
             return {"error": "CANCELLED"}  # o usuário parou: nada é salvo nem apagado
