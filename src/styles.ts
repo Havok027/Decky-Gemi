@@ -9,6 +9,7 @@ export const CSS_ALL = `
 .px-title { font-size: 15px; font-weight: 700; margin-right: 8px; }
 .px-label { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
 .px-hint { padding: 6px 14px 12px; opacity: .7; font-size: 12px; }
+.px-via { margin-top: 6px; font-size: 10px; opacity: .5; }
 
 /* ---- layout ---- */
 .px-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -42,6 +42,7 @@ export default function ChatList({ messages, pending, pendingThumbs = [], game =
       <Focusable className="px-bubble px-focusable" onActivate={() => {}}>
         {(msg.thumbs ?? (msg.thumb ? [msg.thumb] : [])).map((src, i) => <MsgThumb key={i} thumb={src} />)}
         {msg.text}
+        {msg.role === "model" && !!msg.via && <div className="px-via">{msg.via}</div>}
         {copy && <GButton wide onClick={() => void copyText(msg.text)}>📋 {t("copy")}</GButton>}
         {!!msg.clip && <GButton wide onClick={() => void listen(msg.clip!)}>▶ {t("listen")}</GButton>}
         {msg.sources?.map((s) => (

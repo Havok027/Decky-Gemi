@@ -47,6 +47,11 @@ class ChatsTest(unittest.TestCase):
         self.assertEqual(got[1], {"key": "100", "game": "Hunt: Showdown", "n": 1})
         self.assertEqual(got[0]["game"], "")
 
+    def test_prompt_guards_against_invented_names(self):
+        m = load_main()
+        self.assertIn("misspelled or misheard", m.SYSTEM)
+        self.assertIn("Never invent", m.SYSTEM)
+
     def test_old_list_becomes_general_chat(self):
         m = load_main()
         p = m.Plugin()

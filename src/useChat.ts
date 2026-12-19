@@ -298,7 +298,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
       messages: [...state.messages,
         { role: "user", text: `${shot ? `📷${thumbs.length > 1 ? `×${thumbs.length}` : ""} ` : ""}${hasAudio ? "🎤 " : ""}${out.question}`.trim(), clip: r.clip, thumb: thumbs[0], thumbs: thumbs.length > 1 ? thumbs : undefined },
         ...(r.switched ? [{ role: "system" as const, text: "", sys: r.switched }] : []),
-        { role: "model", text: r.text ?? "", sources: r.sources }],
+        { role: "model", text: r.text ?? "", sources: r.sources, via: r.via }],
       quota: "",
     });
     retry = null;
