@@ -466,6 +466,18 @@ class Plugin:
                 parts[i] = {"text": "Answer what is asked in the transcription of the user's voice message."}
         return True
 
+    async def list_chats(self) -> List[Dict[str, Any]]:
+        """Chats por jogo guardados, do mais recente ao mais antigo. O chat geral (chave vazia) não entra."""
+        chats = self._chats()
+        out: List[Dict[str, Any]] = []
+        for key in reversed(list(chats)):
+            if not key:
+                continue
+            msgs = chats[key]
+            name = next((str(m["game"]) for m in reversed(msgs) if m.get("game")), "")
+            out.append({"key": key, "game": name, "n": sum(1 for m in msgs if m.get("role") == "user")})
+        return out
+
     async def clear_history(self, chat: str = "") -> None:
         if self._recorder:
             self._recorder.clips.clear()
@@ -477,7 +489,7 @@ class Plugin:
                   thumb: str = "", photo: str = "",
                   spoiler: bool = False, extra: str = "", metrics: int = 0, lang: str = "", appid: str = "",
                   proton: bool = False, chat: str = "", target: int = 0,
-                  more: Any = None) -> Dict[str, Any]:
+                  more: Any = None, idle: bool = False) -> Dict[str, Any]:
         cfg = self._load(self._cfg(), {})
         if not ready(cfg):
             return {"error": "NO_KEY"}
@@ -512,7 +524,10 @@ class Plugin:
         if spoiler:
             parts.insert(0, {"text": "[Spoiler-free mode: do not reveal story, plot twists or unexplored content; give only gradual hints.]"})
         if game:
-            parts.insert(0, {"text": f"[Running game: {game[:120]}. Use it only if the question is about a game.]"})
+            note = (f"[Game of this chat: {game[:120]}. The user is NOT playing it right now and no screenshot of it is attached: "
+                    "answer about this game from what you know and from the earlier messages.]" if idle
+                    else f"[Running game: {game[:120]}. Use it only if the question is about a game.]")
+            parts.insert(0, {"text": note})
         jpeg_ok = lambda p: isinstance(p, str) and 0 < len(p) <= 2_000_000 and p.isascii()
         thumb_ok = lambda x: isinstance(x, str) and x.startswith("data:image/jpeg;base64,") and len(x) <= 40_000
         images: List[tuple] = []  # (tipo, base64), na ordem em que os prints foram tirados
@@ -636,7 +651,7 @@ class Plugin:
             switched = {"from": first, "to": model, "provider": prov.name, "nosearch": nosearch}
         if switched:
             reply["switched"] = switched
-        sent = {}
+        sent: Dict[str, Any] = {"game": game[:80]} if game else {}
         if clip:
             sent["clip"] = reply["clip"] = self._recorder.keep(clip)
             await self._recorder.cancel()

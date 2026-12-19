@@ -22,6 +22,7 @@ As fotos foram tiradas na fase Decky-Gemi, antes da troca de nome.
 - Chat no menu rápido e em tela cheia, com o jogo aberto em destaque no topo.
 - **Um chat por jogo**: ao abrir um jogo, o chat dele abre sozinho; ao voltar, a conversa continua de onde parou, até você tocar em Limpar. Sem jogo aberto, vale o chat geral. A IA recebe só um resumo curto das últimas mensagens, para gastar menos cota.
 - Perguntas por texto, por **áudio** (gravação via PipeWire/PulseAudio; sem Gemini, o Whisper da Groq transcreve) e com **print** da tela anexado, que é apagado do aparelho depois do envio.
+- **Conversas:** cada jogo tem seu chat. O botão 💬 abre o chat geral, o do jogo aberto ou o de qualquer jogo anterior, mesmo sem jogo aberto. A IA sabe de qual jogo é a conversa. Em chat de outro jogo, os atalhos e o print da tela ficam desativados (são do jogo aberto).
 - Atalhos de jogo, que tiram o print sozinhos: O que é isso na tela, e o que ela faz?, Como isto funciona?, Para onde vou agora?, Como vencer isto?, Qual o próximo objetivo?
 - Toda pergunta informa o aparelho real à IA (nome, SteamOS, tela e RAM), então as respostas servem para o seu modelo, não só para o Steam Deck.
 - **Melhores configurações**: questionário por jogo (resolução, FPS alvo de 30 a 120, framegen, FSR 4 mod, prioridade) com TDP sugerido na resposta.
@@ -136,6 +137,7 @@ O FPS real vem do log do MangoHud, então ele é obrigatório para analisar. Se 
 - [x] Transcrição de áudio (Whisper na Groq) para as IAs sem entrada de áudio
 - [x] nemotron e glm grátis no OpenRouter, DeepSeek/Kimi grátis quando listados, com roteamento por modalidade
 - [x] OrcaRouter com DeepSeek V4.1 Flash grátis (texto e print)
+- [x] Seletor de conversas: continuar o chat de outros jogos ou o geral
 
 **Próximos passos**
 - [ ] Publicação na loja do Decky

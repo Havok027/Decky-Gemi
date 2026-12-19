@@ -1,4 +1,5 @@
-# Decky-Sage 0.4.18
+# Decky-Sage 0.4.19
 
-- **Reiniciar jogo (SteamOS novo):** o jogo fechava e não reabria. Agora o plugin espera o jogo encerrar de verdade (força o fechamento se travar), tenta reabrir de três formas e só confirma quando o jogo voltou. Se não reabrir, avisa e diz para abrir pela Biblioteca (o MangoHud já fica configurado).
-- Inclui tudo da 0.4.17: OrcaRouter (DeepSeek V4.1 Flash grátis), novos modelos grátis no OpenRouter, roteamento por modalidade e Whisper (Groq) para áudio sem Gemini.
+- **Conversas:** novo botão 💬 (tela cheia e menu rápido) para abrir o chat geral, o do jogo aberto ou o de qualquer jogo anterior, inclusive sem jogo aberto. A IA recebe o nome do jogo daquela conversa e sabe que você não está jogando nele.
+- Em chat de outro jogo, os atalhos e o botão Print ficam desativados, porque dependem da tela do jogo aberto. Abrir o jogo aberto pelo seletor volta ao comportamento de sempre.
+- Os chats passam a guardar o nome do jogo; chats antigos usam o nome da biblioteca do Steam.
