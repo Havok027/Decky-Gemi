@@ -1,18 +1,19 @@
 import { useQuickAccessVisible } from "@decky/api";
 import { Focusable, Navigation, TextField } from "@decky/ui";
 import { useEffect, useRef, useState } from "react";
-import { FaArrowLeft, FaCamera, FaCog, FaExpandAlt, FaMicrophone, FaPaperPlane, FaStop, FaTrash } from "react-icons/fa";
+import { FaArrowLeft, FaCamera, FaComments, FaCog, FaExpandAlt, FaMicrophone, FaPaperPlane, FaStop, FaTrash } from "react-icons/fa";
 import AudioStatus from "./AudioStatus";
 import Waveform from "./Waveform";
 import ChatList from "./ChatList";
 import { GameBadge, QuickToggle } from "./Shortcuts";
+import { openChats } from "./Chats";
 import { t } from "./i18n";
 import Settings from "./Settings";
 import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import { ROUTE } from "./types";
 import { GButton, ShotChip } from "./ui";
-import { cancelAudio, clearChat, stopIfRecording, loadChat, notify, sendChat, setDraft, setPanelVisible, stopAsk, toggleAudio, toggleShot, useChat, MAX_SHOTS } from "./useChat";
+import { cancelAudio, chatLabel, clearChat, viewing, stopIfRecording, loadChat, notify, sendChat, setDraft, setPanelVisible, stopAsk, toggleAudio, toggleShot, useChat, MAX_SHOTS } from "./useChat";
 
 const horizontal = { "flow-children": "horizontal" } as any;
 
@@ -85,7 +86,8 @@ export default function QamPanel() {
     };
   }, [visible, view]);
 
-  const showQuick = !!game && useGame;
+  const other = viewing(); // chat de outro jogo: sem atalhos nem print da tela
+  const showQuick = !!game && useGame && !other;
 
   return (
     <div ref={root} className="px-glass-scope px-qam px-chat" style={{ height }}>
@@ -103,16 +105,17 @@ export default function QamPanel() {
         <>
           <Focusable className="px-head" {...horizontal}>
             <GButton icon={<FaExpandAlt />} onClick={() => Navigation.Navigate(ROUTE)} />
-            <div className="px-head-mid">{game ? <GameBadge game={game} /> : <b className="px-title">{t("app")}</b>}</div>
+            <div className="px-head-mid">{other ? <b className="px-title">{chatLabel()}</b> : game ? <GameBadge game={game} /> : <b className="px-title">{t("app")}</b>}</div>
             <GButton icon={<FaCog />} onClick={() => setView("settings")} />
           </Focusable>
           <div className="px-chatbox">
-            <ChatList messages={messages} pending={pending} pendingThumbs={pendingThumbs} game={useGame ? game : ""} quick={quick} />
+            <ChatList messages={messages} pending={pending} pendingThumbs={pendingThumbs} game={other ? "" : useGame ? game : ""} quick={quick && !other} />
           </div>
           <Focusable className="px-controls">
             <AudioStatus />
-            <Focusable className="px-btnrow g2" {...horizontal} style={showQuick ? { gridTemplateColumns: "3fr 2fr" } : { gridTemplateColumns: "1fr" }}>
+            <Focusable className="px-btnrow g2" {...horizontal} style={showQuick ? { gridTemplateColumns: "3fr 2fr 2fr" } : { gridTemplateColumns: "1fr 1fr" }}>
               {showQuick && <QuickToggle />}
+              <GButton icon={<FaComments />} on={other} onClick={openChats}>{t("chats")}</GButton>
               <GButton icon={<FaTrash />} disabled={!!pending} onClick={() => void clearChat()}>{t("trash")}</GButton>
             </Focusable>
             <div className="px-composer">
@@ -132,7 +135,7 @@ export default function QamPanel() {
                 <GButton icon={<FaMicrophone />} rec={recording} disabled={!!pending} onClick={() => void toggleAudio()}>
                   {t(recording ? "stop" : "audio")}
                 </GButton>
-                <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>{t("print")}{shot ? ` ${shots.length}` : ""}</GButton>
+                <GButton icon={<FaCamera />} ok={shot} disabled={!!pending || shooting || other || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>{t("print")}{shot ? ` ${shots.length}` : ""}</GButton>
                 {pending
                   ? <GButton icon={<FaStop />} rec onClick={() => void stopAsk()}>{t("stop")}</GButton>
                   : <GButton icon={<FaPaperPlane />} disabled={!canSend} onClick={() => void sendChat()}>{t("send")}</GButton>}

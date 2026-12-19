@@ -8,8 +8,9 @@ import Signature from "./Signature";
 import { CSS_ALL } from "./styles";
 import ChatList from "./ChatList";
 import { GameBadge, QuickToggle } from "./Shortcuts";
+import { openChats } from "./Chats";
 import { GButton, ShotChip } from "./ui";
-import { loadChat, notify, runningGame, sendChat, setDraft, setPanelVisible, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, MAX_SHOTS, useChat } from "./useChat";
+import { chatGame, chatLabel, loadChat, notify, runningGame, viewing, sendChat, setDraft, setPanelVisible, stopAsk, stopIfRecording, toggleAudio, toggleGame, toggleShot, MAX_SHOTS, useChat } from "./useChat";
 
 const row = { "flow-children": "horizontal" } as any;
 
@@ -18,7 +19,8 @@ export default function MainPage() {
   const shot = shots.length > 0;
   const busy = !!pending;
   const running = runningGame();
-  const game = useGame ? running : "";
+  const game = chatGame();
+  const other = viewing(); // chat de outro jogo: sem atalhos nem print da tela
   const send = () => sendChat();
 
   useEffect(() => {
@@ -43,7 +45,8 @@ export default function MainPage() {
       <style>{CSS_ALL}</style>
       <Focusable className="px-row" {...row}>
         <b className="px-title">{t("app")}</b>
-        {!!running && <GameBadge game={running} />}
+        <GButton on={other} onClick={openChats}>💬 {chatLabel()}</GButton>
+        {!!running && !other && <GameBadge game={running} />}
         {!!running && (
           <GButton on={useGame} onClick={toggleGame}>
             {t("ctx")}: {t(useGame ? "on" : "off")}
@@ -52,9 +55,9 @@ export default function MainPage() {
       </Focusable>
 
       <div className="px-chatbox px-full-chat">
-        <ChatList messages={messages} pending={pending} pendingThumbs={pendingThumbs} game={game} quick={quick} />
+        <ChatList messages={messages} pending={pending} pendingThumbs={pendingThumbs} game={other ? "" : game} quick={quick && !other} />
       </div>
-      {!!game && <QuickToggle />}
+      {!!game && !other && <QuickToggle />}
 
       <AudioStatus />
 
@@ -72,7 +75,7 @@ export default function MainPage() {
           </div>
         )}
         <GButton rec={recording} disabled={busy} onClick={() => void toggleAudio()}>{t(recording ? "stop" : "audio")}</GButton>
-        <GButton ok={shot} disabled={busy || shooting || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>{t("print")}{shot ? ` ${shots.length}` : ""}</GButton>
+        <GButton ok={shot} disabled={busy || shooting || other || shots.length >= MAX_SHOTS} onClick={() => void toggleShot()}>{t("print")}{shot ? ` ${shots.length}` : ""}</GButton>
         {busy
           ? <GButton rec icon={<FaStop />} onClick={() => void stopAsk()}>{t("stop")}</GButton>
           : <GButton on disabled={!text.trim() && !recording && !audio && !shot} onClick={() => void send()}>{t("send")}</GButton>}

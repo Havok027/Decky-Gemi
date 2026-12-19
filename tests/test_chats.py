@@ -35,6 +35,18 @@ class ChatsTest(unittest.TestCase):
         self.assertEqual(got("100"), [])
         self.assertEqual(got("200")[0]["text"], "y")
 
+    def test_list_chats_recent_first_with_game_names(self):
+        m = load_main()
+        p = m.Plugin()
+        chats = p._chats()
+        p._save_chat(chats, "100", [{"role": "user", "text": "a", "game": "Hunt: Showdown"}, {"role": "model", "text": "b"}])
+        p._save_chat(chats, "", [{"role": "user", "text": "geral"}])
+        p._save_chat(chats, "200", [{"role": "user", "text": "c"}])  # chat antigo, sem nome guardado
+        got = asyncio.run(p.list_chats())
+        self.assertEqual([c["key"] for c in got], ["200", "100"])  # geral fica de fora; o mais recente vem primeiro
+        self.assertEqual(got[1], {"key": "100", "game": "Hunt: Showdown", "n": 1})
+        self.assertEqual(got[0]["game"], "")
+
     def test_old_list_becomes_general_chat(self):
         m = load_main()
         p = m.Plugin()

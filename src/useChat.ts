@@ -20,7 +20,7 @@ function loadSpoiler(): boolean {
 /** Estado único do chat, compartilhado entre o menu rápido e a tela cheia. */
 export const MAX_SHOTS = 4;
 interface Shot { thumb: string; photo: string }
-let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shots: [] as Shot[], shooting: false, waitMsg: null as { q: string; hint: string; chat: string } | null, spoiler: loadSpoiler(), multi: loadMulti(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumbs: [] as string[], game: "", audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
+let state = { messages: [] as Msg[], pending: "", draft: "", useGame: true, recording: false, audio: 0, shots: [] as Shot[], shooting: false, waitMsg: null as { q: string; hint: string; chat: string } | null, spoiler: loadSpoiler(), multi: loadMulti(), langChoice: langSetting(), quick: false, models: [] as ModelInfo[], autoswitch: true, quota: "", exhausted: "", pendingThumbs: [] as string[], game: "", view: null as { key: string; game: string } | null, audioOk: true, waitShot: null as { a: Answers; chat: string } | null };
 const subscribers = new Set<() => void>();
 const update = (patch: Partial<typeof state>) => {
   state = { ...state, ...patch };
@@ -36,7 +36,14 @@ let poller: ReturnType<typeof setInterval> | undefined;
 /** Um chat por jogo: a chave é o appid do jogo aberto (com Contexto ligado); sem jogo, o chat geral. */
 let activeChat = "";
 let syncing = false;
-export const chatKey = (): string => (state.useGame && state.game ? runningAppId() || state.game : "");
+const autoKey = (): string => (state.useGame && state.game ? runningAppId() || state.game : "");
+/** Abriu o chat de outro jogo (ou o geral com um jogo aberto): a pergunta é sobre aquele jogo, não sobre o que está rodando. */
+export const viewing = (): boolean => !!state.view && state.view.key !== autoKey();
+export const chatKey = (): string => (viewing() ? state.view!.key : autoKey());
+/** Jogo a que o chat atual se refere ("" no chat geral). */
+export const chatGame = (): string => (viewing() ? state.view!.game : state.useGame ? state.game : "");
+export const chatLabel = (): string => chatGame() || t("generalChat");
+const chatAppId = (): string => (viewing() ? (/^\d+$/.test(state.view!.key) ? state.view!.key : "") : runningAppId());
 const syncChat = () => {
   if (syncing || state.pending || chatKey() === activeChat) return;
   syncing = true;
@@ -63,6 +70,15 @@ export const toggleSpoiler = () => {
 export const toggleMulti = () => {
   update({ multi: !state.multi });
   try { localStorage.setItem(MULTI_KEY, state.multi ? "1" : "0"); } catch { /* sem armazenamento */ }
+};
+/** Troca para o chat de outro jogo, o geral ou o do jogo aberto. */
+export const openChat = (key: string, game: string) => {
+  if (state.pending || state.recording) return;
+  const live = !!key && !!state.game && key === runningAppId(); // é o jogo aberto: volta a seguir o jogo
+  const follow = live || key === autoKey();
+  if (state.shots.length) void discardShot().catch(() => {}); // o print é da tela do jogo aberto, não deste chat
+  update({ view: follow ? null : { key, game }, ...(live ? { useGame: true } : {}), quick: false, shots: [], exhausted: "", quota: "" });
+  syncChat();
 };
 export const toggleGame = () => { update({ useGame: !state.useGame }); syncChat(); };
 
@@ -204,7 +220,7 @@ export const removeShot = async () => {
 
 /** Print manual: cada toque soma um print à próxima mensagem (texto ou áudio). */
 export const toggleShot = async () => {
-  if (state.shooting || state.pending) return;
+  if (state.shooting || state.pending || viewing()) return;
   await attachShot();
 };
 
@@ -264,7 +280,7 @@ const submit = async (out: Outgoing, keepDraft = false): Promise<void> => {
   });
   undo = restore;
   try {
-    const r = await ask(out.question, state.useGame ? state.game : "", hasAudio, shot, last?.thumb ?? "", last?.photo ?? "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), runningAppId(), !!out.proton, activeChat, out.target ?? 0, out.shots.slice(0, -1).map((s) => [s.photo, s.thumb]));
+    const r = await ask(out.question, chatGame(), hasAudio, shot, last?.thumb ?? "", last?.photo ?? "", state.spoiler, out.extra ?? "", out.metrics ?? 0, lang(), chatAppId(), !!out.proton, activeChat, out.target ?? 0, out.shots.slice(0, -1).map((s) => [s.photo, s.thumb]), viewing());
     if (id !== run) return; // parado pelo usuário
     if (r.error) {
       if (r.ai) setAiName(r.ai);

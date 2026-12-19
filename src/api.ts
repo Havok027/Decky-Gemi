@@ -2,13 +2,14 @@ import { callable } from "@decky/api";
 import type { Msg, ProviderInfo, Source } from "./types";
 
 export const getState = callable<[chat: string], { has_key: boolean; ready: boolean; search: boolean; model: string; style: string; models: { id: string; group: string }[]; autoswitch: boolean; provider: string; audio_ok: boolean; providers: ProviderInfo[]; history: Msg[] }>("get_state");
+export const listChats = callable<[], { key: string; game: string; n: number }[]>("list_chats");
 export const setProvider = callable<[id: string], void>("set_provider");
 export const installProvider = callable<[id: string], boolean>("install_provider");
 export const uninstallProvider = callable<[id: string], boolean>("uninstall_provider");
 export const setSearch = callable<[on: boolean], void>("set_search");
 export const importKey = callable<[path: string], boolean>("import_key");
 export const clearHistory = callable<[chat: string], void>("clear_history");
-export const ask = callable<[question: string, game: string, audio: boolean, shot: boolean, thumb: string, photo: string, spoiler: boolean, extra: string, metrics: number, lang: string, appid: string, proton: boolean, chat: string, target: number, more: string[][]], { text?: string; sources?: Source[]; error?: string; code?: number; model?: string; switched?: { from: string; to: string }; notice?: string; clip?: number; ai?: string; who?: string }>("ask");
+export const ask = callable<[question: string, game: string, audio: boolean, shot: boolean, thumb: string, photo: string, spoiler: boolean, extra: string, metrics: number, lang: string, appid: string, proton: boolean, chat: string, target: number, more: string[][], idle: boolean], { text?: string; sources?: Source[]; error?: string; code?: number; model?: string; switched?: { from: string; to: string }; notice?: string; clip?: number; ai?: string; who?: string }>("ask");
 export const setKey = callable<[key: string, id: string], boolean>("set_key");
 export const setModel = callable<[model: string], void>("set_model");
 export const testKey = callable<[], string>("test_key");
