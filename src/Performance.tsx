@@ -70,7 +70,8 @@ function PerformanceModal({ game, device, closeModal }: { game: string; device: 
         setArmed(true);
       }
       closeModal?.();
-      if (!(await restartGame())) notify("cfgFail");
+      const r = await restartGame();
+      if (r === "closed") notify("reopenFail"); else if (r === "fail") notify("restartFail");
     }} />,
   );
   const restore = async () => { if (await restoreLaunchOptions(appid)) { setArmed(false); notify("restored"); } };

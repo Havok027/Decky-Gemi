@@ -133,16 +133,36 @@ export const watchLaunch = async (active: () => Promise<boolean>, clean: () => P
   return true;
 };
 
-/** Fecha e abre de novo o jogo em execução. */
-export const restartGame = async (): Promise<boolean> => {
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const running = (): boolean => { try { return !!Router.MainRunningApp; } catch { return false; } };
+/** Espera o jogo passar a estar (want=true) ou deixar de estar (want=false) em execução. */
+const waitRunning = async (want: boolean, ms: number): Promise<boolean> => {
+  for (let t = 0; t < ms; t += 500) { if (running() === want) return true; await sleep(500); }
+  return running() === want;
+};
+
+/** Fecha e abre de novo o jogo em execução. ok = reabriu; closed = fechou mas não reabriu; fail = nem fechou. */
+export const restartGame = async (): Promise<"ok" | "closed" | "fail"> => {
   const app: any = Router.MainRunningApp;
-  const apps = steam()?.Apps;
-  if (!app || !apps?.TerminateApp || !apps?.RunGame) return false;
+  const sc = steam();
+  const apps = sc?.Apps;
+  if (!app || !apps?.TerminateApp) return "fail";
   const gameId = String(app.gameid ?? app.appid);
   try {
     apps.TerminateApp(gameId, false);
-    await new Promise((r) => setTimeout(r, 5000));
-    apps.RunGame(gameId, "", -1, 100);
-    return true;
-  } catch { return false; }
+    // O Steam novo demora mais a encerrar a sessão e ignora a abertura enquanto ela existe: espera de verdade, sem tempo fixo.
+    if (!(await waitRunning(false, 20000))) { apps.TerminateApp(gameId, true); await waitRunning(false, 10000); }
+    if (running()) return "fail";
+    await sleep(2000);
+    const launchers = [
+      () => apps.RunGame?.(gameId, "", -1, 100),
+      () => sc?.URL?.ExecuteSteamURL?.(`steam://rungameid/${gameId}`),
+      () => apps.RunGame?.(gameId, "", -1, 100),
+    ];
+    for (const go of launchers) {
+      try { go(); } catch { /* tenta o próximo jeito */ }
+      if (await waitRunning(true, 10000)) return "ok"; // só vale se o jogo realmente voltou
+    }
+    return "closed";
+  } catch { return running() ? "fail" : "closed"; }
 };
