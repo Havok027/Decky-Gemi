@@ -49,7 +49,11 @@ PERF_TAIL = ("Answer in four short parts, in plain text. 1) Bottleneck: use the 
 DEAD: Dict[str, float] = {}  # só na memória: "ia:modelo" -> até quando fica fora da fila (zera ao reiniciar)
 SYSTEM = ("You are a concise research assistant on a handheld gaming PC running SteamOS. The exact device is given "
           "in the [Device: ...] line of each message; never assume it is a Steam Deck unless that line says so. "
-          "Answer in the user's language, in short plain text without Markdown. Say when you are unsure.")
+          "Answer in the user's language, in short plain text without Markdown. Say when you are unsure. "
+          "When a game is named, the question is about that game. Names of characters, items, places and mechanics may be "
+          "misspelled or misheard (typed or by voice): first match them to the closest real name in that game and say so "
+          "(for example: you probably mean X). Never invent characters, places, items or mechanics: if you are not sure the "
+          "thing exists in that game, say you are not sure instead of guessing.")
 MAX_SHOTS = 4  # prints por mensagem
 MAX_CHATS = 30  # chats por jogo guardados; os mais antigos saem primeiro
 
@@ -526,7 +530,7 @@ class Plugin:
         if game:
             note = (f"[Game of this chat: {game[:120]}. The user is NOT playing it right now and no screenshot of it is attached: "
                     "answer about this game from what you know and from the earlier messages.]" if idle
-                    else f"[Running game: {game[:120]}. Use it only if the question is about a game.]")
+                    else f"[Running game: {game[:120]}. The question is about this game unless it clearly is not.]")
             parts.insert(0, {"text": note})
         jpeg_ok = lambda p: isinstance(p, str) and 0 < len(p) <= 2_000_000 and p.isascii()
         thumb_ok = lambda x: isinstance(x, str) and x.startswith("data:image/jpeg;base64,") and len(x) <= 40_000
@@ -651,6 +655,7 @@ class Plugin:
             switched = {"from": first, "to": model, "provider": prov.name, "nosearch": nosearch}
         if switched:
             reply["switched"] = switched
+        reply["via"] = f"{prov.name} · {model}"  # quem respondeu: aparece sob a resposta
         sent: Dict[str, Any] = {"game": game[:80]} if game else {}
         if clip:
             sent["clip"] = reply["clip"] = self._recorder.keep(clip)

@@ -1,5 +1,4 @@
-# Decky-Sage 0.4.19
+# Decky-Sage 0.4.20
 
-- **Conversas:** novo botão 💬 (tela cheia e menu rápido) para abrir o chat geral, o do jogo aberto ou o de qualquer jogo anterior, inclusive sem jogo aberto. A IA recebe o nome do jogo daquela conversa e sabe que você não está jogando nele.
-- Em chat de outro jogo, os atalhos e o botão Print ficam desativados, porque dependem da tela do jogo aberto. Abrir o jogo aberto pelo seletor volta ao comportamento de sempre.
-- Os chats passam a guardar o nome do jogo; chats antigos usam o nome da biblioteca do Steam.
+- **Menos respostas inventadas:** a IA agora recebe a instrução de que nomes de personagens, itens e lugares podem vir com erro de digitação ou de voz, de procurar o nome real mais próximo no jogo (e dizer "você provavelmente quis dizer X") e de nunca inventar. Se não tiver certeza de que algo existe no jogo, ela avisa.
+- **Quem respondeu:** cada resposta mostra, em letra pequena, a IA e o modelo que a gerou. Assim dá para ver qual modelo errou e trocar a ordem do fallback.
